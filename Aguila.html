@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#facc15">
+  <title>Águilas Cibaeñas | Supermercado</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{--yellow:#facc15;--yellow-dark:#eab308;--ink:#171717;--muted:#737373;--line:#e5e5e5;--bg:#fafafa;--white:#fff}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+    button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:12px;padding:11px 15px;font-weight:700}
+    .primary{background:var(--yellow);color:#171717}.dark{background:#171717;color:#fff}.soft{background:#f5f5f5;color:#171717}
+    header{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid var(--line)}
+    .top{max-width:1100px;margin:auto;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .brand{display:flex;align-items:center;gap:10px;font-weight:900}.logo{width:42px;height:42px;border-radius:13px;background:var(--yellow);display:grid;place-items:center;font-size:22px}
+    .brand small{display:block;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.08em}
+    .wrap{max-width:1100px;margin:auto;padding:18px 16px 100px}
+    .hero{background:linear-gradient(120deg,#facc15,#fde68a);border-radius:22px;padding:24px;margin:12px 0 20px}
+    .hero h1{font-size:clamp(25px,6vw,40px);margin:0 0 8px;line-height:1.05}.hero p{margin:0;color:#404040}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .search{width:100%;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#fff;margin:10px 0 15px}
+    .chips{display:flex;gap:8px;overflow:auto;padding:2px 0 13px}.chip{white-space:nowrap;background:#fff;border:1px solid var(--line);padding:9px 13px;border-radius:99px}.chip.active{background:var(--ink);color:#fff}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .photo{height:135px;background:#f5f5f5;display:grid;place-items:center;color:#a3a3a3;font-size:34px}
+    .photo img{width:100%;height:100%;object-fit:cover}.info{padding:12px}.info h3{font-size:15px;margin:0 0 5px}.muted{color:var(--muted);font-size:12px}
+    .price{font-weight:900;font-size:18px;margin:8px 0}.card .row button{padding:9px 12px}
+    .panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin:15px 0}
+    .hidden{display:none!important}.field{display:grid;gap:6px;margin:10px 0}.field label{font-size:13px;font-weight:700}.field input,.field select,.field textarea{width:100%;border:1px solid #d4d4d4;border-radius:11px;padding:12px;background:#fff}
+    .cartbar{position:fixed;bottom:0;left:0;right:0;z-index:20;background:#171717;color:#fff;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:center}
+    .cartbar button{width:min(100%,700px);display:flex;justify-content:space-between;align-items:center}
+    .modal{position:fixed;inset:0;background:#0009;z-index:30;display:flex;align-items:flex-end;justify-content:center}.sheet{background:#fff;border-radius:22px 22px 0 0;width:min(100%,650px);max-height:88vh;overflow:auto;padding:20px}
+    .itemline{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button{background:#f5f5f5}.tabs button.active{background:var(--yellow)}
+    .notice{padding:12px;border-radius:12px;background:#fef9c3;font-size:13px;margin:10px 0}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:30px 0}
+    @media(min-width:650px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.photo{height:170px}.modal{align-items:center}.sheet{border-radius:22px}}
+  </style>
+</head>
+<body>
+<header><div class="top">
+  <div class="brand"><div class="logo">🛒</div><div>ÁGUILAS CIBAEÑAS<small>SUPERMERCADO • COMPRA FÁCIL</small></div></div>
+  <div class="row"><button class="soft" id="accountBtn">Entrar</button><button class="dark" id="cartTop">Carrito <span id="cartCount">0</span></button></div>
+</div></header>
+
+<main class="wrap">
+  <section class="hero"><h1>Tu compra, más fácil.</h1><p>Encuentra lo que necesitas y haz tu pedido desde el teléfono.</p></section>
+  <div id="authPanel" class="panel hidden">
+    <div class="row"><h2 id="authTitle">Iniciar sesión</h2><button class="soft" id="closeAuth">Cerrar</button></div>
+    <div class="field"><label>Nombre completo (solo al crear cuenta)</label><input id="authName" autocomplete="name" placeholder="Tu nombre"></div>
+    <div class="field"><label>Correo electrónico</label><input id="authEmail" type="email" autocomplete="email" placeholder="correo@ejemplo.com"></div>
+    <div class="field"><label>Contraseña</label><input id="authPassword" type="password" autocomplete="current-password" placeholder="Mínimo 6 caracteres"></div>
+    <div class="row"><button class="primary" id="authSubmit">Entrar</button><button class="soft" id="toggleAuth">Crear cuenta</button></div>
+    <p class="muted" id="authMessage">Al registrarte se crea una cuenta de cliente.</p>
+  </div>
+
+  <section id="storeView">
+    <div class="row"><h2>Explora el catálogo</h2><span class="muted" id="productCount"></span></div>
+    <input class="search" id="search" placeholder="Buscar arroz, leche, frutas..." />
+    <div class="chips" id="categories"></div>
+    <div id="products" class="grid"></div>
+    <div id="emptyProducts" class="panel hidden">Todavía no hay productos publicados. El administrador podrá agregarlos desde el panel de gestión.</div>
+  </section>
+
+  <section id="adminView" class="panel hidden">
+    <div class="row"><h2>Administración</h2><span class="muted">Gestión de tienda</span></div>
+    <div class="tabs"><button class="active" data-tab="addProduct">Agregar producto</button><button data-tab="ordersAdmin">Pedidos</button><button data-tab="settingsAdmin">Tienda</button></div>
+    <div id="addProduct" class="adminTab">
+      <div class="field"><label>Nombre del producto</label><input id="pName" placeholder="Ej. Arroz selecto"></div>
+      <div class="field"><label>Descripción</label><textarea id="pDesc" rows="2"></textarea></div>
+      <div class="field"><label>Categoría</label><select id="pCategory"></select></div>
+      <div class="field"><label>Precio (RD$)</label><input id="pPrice" type="number" min="0" step="0.01"></div>
+      <div class="field"><label>Existencia</label><input id="pStock" type="number" min="0" step="1" value="0"></div>
+      <div class="field"><label>Unidad</label><select id="pUnit"><option>unidad</option><option>libra</option><option>paquete</option><option>botella</option><option>caja</option><option>funda</option><option>kg</option></select></div>
+      <div class="field"><label>URL de imagen (opcional)</label><input id="pImage" type="url" placeholder="https://..."></div>
+      <button class="primary" id="saveProduct">Guardar producto</button>
+    </div>
+    <div id="ordersAdmin" class="adminTab hidden"><div id="adminOrders">Cargando pedidos...</div></div>
+    <div id="settingsAdmin" class="adminTab hidden">
+      <div class="field"><label>Teléfono / WhatsApp del supermercado</label><input id="storePhone"></div>
+      <div class="field"><label>Costo de entrega (RD$)</label><input id="deliveryFee" type="number" min="0" step="0.01"></div>
+      <div class="field"><label>Pedido mínimo (RD$)</label><input id="minimumOrder" type="number" min="0" step="0.01"></div>
+      <button class="primary" id="saveSettings">Guardar configuración</button>
+    </div>
+  </section>
+  <section id="myOrders" class="panel hidden"><h2>Mis pedidos</h2><div id="customerOrders"></div></section>
+  <section id="driverView" class="panel hidden"><div class="row"><h2>Panel de repartidor</h2><span class="muted">Entregas asignadas</span></div><div id="driverOrders"></div></section>
+  <footer>Águilas Cibaeñas · Supermercado</footer>
+</main>
+
+<div class="cartbar"><button class="primary" id="openCart"><span>Ver carrito · <span id="cartBarCount">0</span> productos</span><span id="cartTotal">RD$ 0.00</span></button></div>
+<div id="cartModal" class="modal hidden"><div class="sheet">
+  <div class="row"><h2>Tu carrito</h2><button class="soft" id="closeCart">Cerrar</button></div>
+  <div id="cartItems"></div><div class="row"><strong>Total estimado</strong><strong id="cartGrandTotal">RD$ 0.00</strong></div>
+  <div id="checkoutFields" class="hidden">
+    <h3>Datos del pedido</h3>
+    <div class="field"><label>Entrega</label><select id="fulfillment"><option value="delivery">A domicilio</option><option value="pickup">Recoger en tienda</option></select></div>
+    <div class="field" id="addressField"><label>Dirección completa</label><input id="addressLine" placeholder="Calle, número, sector"></div>
+    <div class="field" id="sectorField"><label>Sector / barrio</label><input id="sector" placeholder="Sector"></div>
+    <div class="field"><label>Teléfono de contacto</label><input id="phone" type="tel" placeholder="809..."></div>
+    <div class="field"><label>Método de pago</label><select id="paymentMethod"><option value="cash">Efectivo al recibir</option><option value="bank_transfer">Transferencia bancaria</option></select></div>
+    <div class="field"><label>Nota para el pedido</label><textarea id="orderNote" rows="2" placeholder="Indicaciones opcionales"></textarea></div>
+    <div class="notice">El pedido se confirma cuando el supermercado lo revise. Los precios finales se validan en el servidor.</div>
+    <button class="primary" id="placeOrder" style="width:100%">Confirmar pedido</button>
+  </div>
+  <button class="dark" id="continueCheckout" style="width:100%;margin-top:12px">Continuar</button>
+</div></div>
+<div id="toast" style="position:fixed;left:16px;right:16px;bottom:85px;background:#171717;color:white;padding:13px;border-radius:12px;text-align:center;z-index:50;display:none"></div>
+
+<script>
+(() => {
+  const SUPABASE_URL = 'https://auqyaztlrhsvtocmhesf.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_L86bkjf8SNWYEPtVeQfYdg_wOoSLRwE';
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  let user = null, profile = null, categories = [], products = [], cart = [];
+  let selectedCategory = 'all', signupMode = false, storeSettings = null;
+  const $ = id => document.getElementById(id);
+  const money = n => 'RD$ ' + Number(n || 0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',2800)}
+  function show(el,on=true){$(el).classList.toggle('hidden',!on)}
+  async function loadStore(){
+    const {data:s}=await db.from('store_settings').select('*').eq('id',true).maybeSingle();storeSettings=s;
+    const {data:c,error:ce}=await db.from('categories').select('*').eq('is_active',true).order('sort_order');
+    if(ce){toast('No se pudieron cargar las categorías');return}
+    categories=c||[];renderCategories();
+    const {data:p,error:pe}=await db.from('products').select('*').eq('is_available',true).order('name');
+    if(pe){toast('No se pudo cargar el catálogo');return}
+    products=p||[];renderProducts();fillCategorySelect();
+    $('productCount').textContent=products.length+' productos';
+  }
+  function renderCategories(){
+    $('categories').innerHTML='<button class="chip '+(selectedCategory==='all'?'active':'')+'" data-cat="all">Todo</button>'+categories.map(c=>'<button class="chip '+(selectedCategory===c.id?'active':'')+'" data-cat="'+c.id+'">'+escapeHTML(c.name)+'</button>').join('');
+    $('categories').querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{selectedCategory=b.dataset.cat;renderCategories();renderProducts()});
+  }
+  function renderProducts(){
+    const q=$('search').value.trim().toLowerCase();
+    const list=products.filter(p=>(selectedCategory==='all'||p.category_id===selectedCategory)&&(!q||(p.name+' '+(p.description||'')).toLowerCase().includes(q)));
+    $('products').innerHTML=list.map(p=>`<article class="card"><div class="photo">${p.image_url?`<img src="${escapeHTML(p.image_url)}" alt="${escapeHTML(p.name)}" loading="lazy">`:'🛍️'}</div><div class="info"><h3>${escapeHTML(p.name)}</h3><div class="muted">${escapeHTML(p.unit)} · ${p.stock_quantity>0?'Disponible':'Agotado'}</div><div class="price">${money(p.price)}</div><div class="row"><span class="muted">${p.stock_quantity} en existencia</span><button class="primary" data-add="${p.id}" ${p.stock_quantity<=0?'disabled':''}>Añadir</button></div></div></article>`).join('');
+    show('emptyProducts',list.length===0);
+    $('products').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>addToCart(b.dataset.add));
+  }
+  function fillCategorySelect(){$('pCategory').innerHTML=categories.map(c=>`<option value="${c.id}">${escapeHTML(c.name)}</option>`).join('')}
+  function addToCart(id){const p=products.find(x=>x.id===id);if(!p)return;const old=cart.find(x=>x.id===id);if(old)old.qty++;else cart.push({id,qty:1});renderCart();toast('Producto añadido')}
+  function renderCart(){
+    const count=cart.reduce((a,x)=>a+x.qty,0),total=cart.reduce((a,x)=>a+(products.find(p=>p.id===x.id)?.price||0)*x.qty,0);
+    $('cartCount').textContent=count;$('cartBarCount').textContent=count;$('cartTotal').textContent=money(total);$('cartGrandTotal').textContent=money(total);
+    $('cartItems').innerHTML=cart.length?cart.map(x=>{const p=products.find(z=>z.id===x.id);if(!p)return '';return `<div class="itemline"><div><b>${escapeHTML(p.name)}</b><div class="muted">${money(p.price)} c/u</div></div><div><button class="soft" data-minus="${p.id}">−</button> ${x.qty} <button class="soft" data-plus="${p.id}">+</button></div><b>${money(p.price*x.qty)}</b></div>`}).join(''):'<p class="muted">Tu carrito está vacío.</p>';
+    $('cartItems').querySelectorAll('[data-minus]').forEach(b=>b.onclick=()=>changeQty(b.dataset.minus,-1));$('cartItems').querySelectorAll('[data-plus]').forEach(b=>b.onclick=()=>changeQty(b.dataset.plus,1));
+  }
+  function changeQty(id,d){const x=cart.find(i=>i.id===id);if(!x)return;x.qty+=d;if(x.qty<=0)cart=cart.filter(i=>i.id!==id);renderCart()}
+  async function loadProfile(){
+    const {data:{session}}=await db.auth.getSession();user=session?.user||null;profile=null;
+    if(user){const {data}=await db.from('profiles').select('*').eq('id',user.id).maybeSingle();profile=data}
+    $('accountBtn').textContent=user?(profile?.full_name?.split(' ')[0]||'Mi cuenta'):'Entrar';
+    show('myOrders',!!user && profile?.role==='customer');
+    show('adminView',profile?.role==='admin');
+    show('driverView',profile?.role==='driver');
+    if(user){
+      if(profile?.role==='customer')loadCustomerOrders();
+      if(profile?.role==='admin'){loadAdminOrders();loadSettingsForm()}
+      if(profile?.role==='driver')loadDriverOrders();
+    }
+  }
+  function openAuth(){show('authPanel');$('authPanel').scrollIntoView({behavior:'smooth'})}
+  async function submitAuth(){
+    const email=$('authEmail').value.trim(),password=$('authPassword').value,name=$('authName').value.trim();
+    if(!email||password.length<6){toast('Escribe correo y contraseña (mínimo 6 caracteres)');return}
+    $('authMessage').textContent='Procesando...';
+    if(signupMode){
+      const {error}=await db.auth.signUp({email,password,options:{data:{full_name:name}}});
+      if(error){$('authMessage').textContent=error.message;return}
+      $('authMessage').textContent='Cuenta creada. Si el proyecto exige confirmar el correo, revisa tu bandeja antes de entrar.';
+    }else{
+      const {error}=await db.auth.signInWithPassword({email,password});
+      if(error){$('authMessage').textContent=error.message;return}
+      show('authPanel',false);await loadProfile();toast('Sesión iniciada');
+    }
+  }
+  async function placeOrder(){
+    if(!user){show('cartModal',false);openAuth();toast('Inicia sesión para pedir');return}
+    if(!cart.length){toast('El carrito está vacío');return}
+    const fulfillment=$('fulfillment').value,method=$('paymentMethod').value;
+    let addressId=null;
+    if(fulfillment==='delivery'){
+      const line=$('addressLine').value.trim(),sector=$('sector').value.trim(),phone=$('phone').value.trim();
+      if(!line||!phone){toast('Completa dirección y teléfono');return}
+      const {data:addr,error:ae}=await db.from('customer_addresses').insert({customer_id:user.id,label:'Entrega',recipient_name:profile?.full_name||user.email,phone,address_line:line,sector,city:'San Francisco de Macorís',is_default:true}).select('id').single();
+      if(ae){toast('No se pudo guardar la dirección: '+ae.message);return}addressId=addr.id;
+    }
+    const items=cart.map(x=>({product_id:x.id,quantity:x.qty}));
+    $('placeOrder').disabled=true;$('placeOrder').textContent='Enviando...';
+    const {data:orderId,error}=await db.rpc('checkout_order',{p_items:items,p_fulfillment:fulfillment,p_address_id:addressId,p_payment_method:method,p_customer_note:$('orderNote').value.trim(),p_delivery_note:null});
+    $('placeOrder').disabled=false;$('placeOrder').textContent='Confirmar pedido';
+    if(error){toast('No se pudo completar: '+error.message);return}
+    cart=[];renderCart();show('cartModal',false);show('checkoutFields',false);$('continueCheckout').classList.remove('hidden');
+    toast('Pedido #'+String(orderId).slice(0,8)+' recibido');await loadStore();await loadCustomerOrders();
+  }
+  async function loadCustomerOrders(){
+    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment').eq('customer_id',user.id).order('placed_at',{ascending:false}).limit(20);
+    $('customerOrders').innerHTML=error?'No se pudieron cargar tus pedidos.':(data||[]).map(o=>`<div class="itemline"><div><b>Pedido #${o.order_number}</b><div class="muted">${new Date(o.placed_at).toLocaleString('es-DO')} · ${o.fulfillment==='delivery'?'A domicilio':'Recoger'}</div></div><div style="text-align:right"><b>${money(o.total)}</b><div class="muted">${escapeHTML(o.status)}</div></div></div>`).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
+  }
+  async function loadAdminOrders(){
+    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,customer_id').order('placed_at',{ascending:false}).limit(50);
+    $('adminOrders').innerHTML=error?'Error cargando pedidos.':(data||[]).map(o=>`<div class="itemline"><div><b>Pedido #${o.order_number}</b><div class="muted">${new Date(o.placed_at).toLocaleString('es-DO')}</div></div><div><b>${money(o.total)}</b><select data-status="${o.id}"><option value="pending">Pendiente</option><option value="confirmed">Confirmado</option><option value="preparing">Preparando</option><option value="ready">Listo</option><option value="cancelled">Cancelado</option></select></div></div>`).join('')||'<p>No hay pedidos todavía.</p>';
+    $('adminOrders').querySelectorAll('[data-status]').forEach(s=>{const o=data.find(x=>x.id===s.dataset.status);s.value=o.status;s.onchange=async()=>{const {error}=await db.from('orders').update({status:s.value}).eq('id',o.id);toast(error?'No se pudo actualizar':'Pedido actualizado')}})
+  }
+  async function loadDriverOrders(){
+    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,delivery_note').eq('assigned_driver_id',user.id).in('status',['assigned','on_the_way']).order('placed_at',{ascending:false});
+    $('driverOrders').innerHTML=error?'No se pudieron cargar las entregas.':(data||[]).map(o=>`<div class="itemline"><div><b>Pedido #${o.order_number}</b><div class="muted">${new Date(o.placed_at).toLocaleString('es-DO')} · ${o.fulfillment==='delivery'?'A domicilio':'Recoger'}</div><div class="muted">${escapeHTML(o.delivery_note||'')}</div></div><div><b>${money(o.total)}</b><select data-driver-status="${o.id}"><option value="assigned">Asignado</option><option value="on_the_way">En camino</option><option value="delivered">Entregado</option></select></div></div>`).join('')||'<p class="muted">No tienes entregas asignadas.</p>';
+    $('driverOrders').querySelectorAll('[data-driver-status]').forEach(sel=>{const o=data.find(x=>x.id===sel.dataset.driverStatus);sel.value=o.status;sel.onchange=async()=>{const {error}=await db.from('orders').update({status:sel.value}).eq('id',o.id);toast(error?'No se pudo actualizar la entrega':'Estado de entrega actualizado');if(!error)loadDriverOrders()}});
+  }
+  async function loadSettingsForm(){
+    if(!storeSettings)await loadStore();$('storePhone').value=storeSettings?.contact_whatsapp||storeSettings?.contact_phone||'';$('deliveryFee').value=storeSettings?.delivery_fee||0;$('minimumOrder').value=storeSettings?.minimum_order||0;
+  }
+  async function saveProduct(){
+    const payload={name:$('pName').value.trim(),description:$('pDesc').value.trim(),category_id:$('pCategory').value||null,price:Number($('pPrice').value),stock_quantity:Number($('pStock').value),unit:$('pUnit').value,image_url:$('pImage').value.trim()||null,is_available:true};
+    if(!payload.name||!Number.isFinite(payload.price)||payload.price<0||payload.stock_quantity<0){toast('Revisa nombre, precio y existencia');return}
+    const {error}=await db.from('products').insert(payload);if(error){toast('No se pudo guardar: '+error.message);return}
+    ['pName','pDesc','pPrice','pImage'].forEach(id=>$(id).value='');$('pStock').value=0;toast('Producto agregado');await loadStore();
+  }
+  async function saveSettings(){
+    const {error}=await db.from('store_settings').update({contact_whatsapp:$('storePhone').value.trim(),delivery_fee:Number($('deliveryFee').value),minimum_order:Number($('minimumOrder').value)}).eq('id',true);
+    toast(error?'No se guardó la configuración':'Configuración guardada');if(!error)await loadStore();
+  }
+
+  $('accountBtn').onclick=()=>user? (show('myOrders'),$('myOrders').scrollIntoView({behavior:'smooth'})):openAuth();
+  $('closeAuth').onclick=()=>show('authPanel',false);$('authSubmit').onclick=submitAuth;
+  $('toggleAuth').onclick=()=>{signupMode=!signupMode;$('authTitle').textContent=signupMode?'Crear cuenta':'Iniciar sesión';$('authSubmit').textContent=signupMode?'Registrarme':'Entrar';$('toggleAuth').textContent=signupMode?'Ya tengo cuenta':'Crear cuenta';$('authName').parentElement.classList.toggle('hidden',!signupMode)};
+  $('authName').parentElement.classList.add('hidden');
+  $('search').oninput=renderProducts;
+  $('cartTop').onclick=()=>{show('cartModal');renderCart()};$('openCart').onclick=()=>{show('cartModal');renderCart()};
+  $('closeCart').onclick=()=>show('cartModal',false);
+  $('continueCheckout').onclick=()=>{if(!cart.length){toast('Añade productos primero');return}if(!user){show('cartModal',false);openAuth();toast('Inicia sesión para continuar');return}show('checkoutFields');$('continueCheckout').classList.add('hidden')};
+  $('fulfillment').onchange=()=>{const d=$('fulfillment').value==='delivery';show('addressField',d);show('sectorField',d)};
+  $('placeOrder').onclick=placeOrder;$('saveProduct').onclick=saveProduct;$('saveSettings').onclick=saveSettings;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.adminTab').forEach(x=>show(x.id,x.id===b.dataset.tab));});
+  db.auth.onAuthStateChange(()=>setTimeout(loadProfile,0));
+  loadStore().then(loadProfile);
+})();
+</script>
+</body>
+</html>
