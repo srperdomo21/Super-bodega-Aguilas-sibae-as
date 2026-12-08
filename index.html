@@ -41,7 +41,7 @@
 <body>
 <header><div class="top">
   <div class="brand"><div class="logo">🛒</div><div>ÁGUILAS CIBAEÑAS<small>SUPERMERCADO • COMPRA FÁCIL</small></div></div>
-  <div class="row"><button class="soft" id="accountBtn">Entrar</button><button class="dark" id="cartTop">Carrito <span id="cartCount">0</span></button></div>
+  <div class="row"><button class="soft" id="accountBtn">Entrar</button><button class="soft hidden" id="logoutBtn" type="button">Cerrar sesión</button><button class="dark" id="cartTop">Carrito <span id="cartCount">0</span></button></div>
 </div></header>
 
 <main class="wrap">
@@ -154,6 +154,7 @@
     const {data:{session}}=await db.auth.getSession();user=session?.user||null;profile=null;
     if(user){const {data}=await db.from('profiles').select('*').eq('id',user.id).maybeSingle();profile=data}
     $('accountBtn').textContent=user?(profile?.full_name?.split(' ')[0]||'Mi cuenta'):'Entrar';
+    show('logoutBtn',!!user);
     show('myOrders',!!user && profile?.role==='customer');
     show('adminView',profile?.role==='admin');
     show('driverView',profile?.role==='driver');
@@ -226,6 +227,18 @@
   }
 
   $('accountBtn').onclick=()=>user? (show('myOrders'),$('myOrders').scrollIntoView({behavior:'smooth'})):openAuth();
+  $('logoutBtn').onclick=async()=>{
+    if(!user)return;
+    $('logoutBtn').disabled=true;$('logoutBtn').textContent='Saliendo...';
+    const {error}=await db.auth.signOut({scope:'local'});
+    $('logoutBtn').disabled=false;$('logoutBtn').textContent='Cerrar sesión';
+    if(error){toast('No se pudo cerrar sesión: '+error.message);return}
+    user=null;profile=null;cart=[];renderCart();
+    show('adminView',false);show('driverView',false);show('myOrders',false);
+    signupMode=false;$('authTitle').textContent='Iniciar sesión';$('authSubmit').textContent='Entrar';$('toggleAuth').textContent='Crear cuenta';$('authName').parentElement.classList.add('hidden');
+    $('authMessage').textContent='Sesión cerrada. Ingresa tus datos para volver a entrar.';
+    show('logoutBtn',false);$('accountBtn').textContent='Entrar';openAuth();toast('Sesión cerrada');
+  };
   $('closeAuth').onclick=()=>show('authPanel',false);$('authSubmit').onclick=submitAuth;
   $('toggleAuth').onclick=()=>{signupMode=!signupMode;$('authTitle').textContent=signupMode?'Crear cuenta':'Iniciar sesión';$('authSubmit').textContent=signupMode?'Registrarme':'Entrar';$('toggleAuth').textContent=signupMode?'Ya tengo cuenta':'Crear cuenta';$('authName').parentElement.classList.toggle('hidden',!signupMode)};
   $('authName').parentElement.classList.add('hidden');
