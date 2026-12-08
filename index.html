@@ -17,6 +17,21 @@
     .brand small{display:block;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.08em}
     .wrap{max-width:1100px;margin:auto;padding:18px 16px 100px}
     .hero{background:linear-gradient(120deg,#facc15,#fde68a);border-radius:22px;padding:24px;margin:12px 0 20px}
+    .welcome{min-height:calc(100svh - 90px);display:flex;flex-direction:column;justify-content:center;padding:18px 0 34px}
+    .welcome-hero{position:relative;overflow:hidden;background:#171717;color:#fff;border-radius:28px;padding:30px 23px;margin:8px 0 18px;box-shadow:0 18px 45px #00000018}
+    .welcome-hero:after{content:"🛒";position:absolute;right:-4px;bottom:-30px;font-size:150px;opacity:.12;transform:rotate(-14deg)}
+    .welcome-tag{display:inline-block;background:var(--yellow);color:#171717;border-radius:99px;padding:7px 12px;font-size:11px;font-weight:900;letter-spacing:.08em}
+    .welcome-hero h1{font-size:clamp(34px,9vw,58px);line-height:.98;max-width:540px;margin:20px 0 12px;font-weight:950}
+    .welcome-hero h1 span{color:var(--yellow)}
+    .welcome-hero p{color:#e5e5e5;line-height:1.6;max-width:440px;margin:0 0 22px}
+    .welcome-actions{display:flex;gap:10px;flex-wrap:wrap;position:relative;z-index:1}
+    .welcome-actions button{padding:14px 19px}
+    .welcome-secondary{background:#fff;color:#171717}
+    .welcome-features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+    .welcome-feature{background:#fff;border:1px solid var(--line);border-radius:17px;padding:14px 10px;text-align:center}
+    .welcome-feature b{display:block;font-size:13px;margin:7px 0 3px}
+    .welcome-feature span{font-size:11px;color:var(--muted);line-height:1.35}
+    @media(max-width:390px){.welcome-features{grid-template-columns:1fr}.welcome-feature{text-align:left;display:flex;align-items:center;gap:10px}.welcome-feature b{margin:0 0 3px}}
     .hero h1{font-size:clamp(25px,6vw,40px);margin:0 0 8px;line-height:1.05}.hero p{margin:0;color:#404040}
     .row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
     .search{width:100%;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#fff;margin:10px 0 15px}
@@ -45,7 +60,22 @@
 </div></header>
 
 <main class="wrap">
-  <section class="hero"><h1>Tu compra, más fácil.</h1><p>Encuentra lo que necesitas y haz tu pedido desde el teléfono.</p></section>
+  <section id="welcomeView" class="welcome">
+    <div class="welcome-hero">
+      <span class="welcome-tag">SUPERMERCADO ÁGUILAS CIBAEÑAS</span>
+      <h1>Tu mercado.<br><span>A un toque.</span></h1>
+      <p>Haz tus compras de forma fácil y rápida. Entra a tu cuenta para explorar los productos, llenar tu carrito y recibir tus pedidos.</p>
+      <div class="welcome-actions">
+        <button class="primary" id="welcomeLogin">Iniciar sesión</button>
+        <button class="welcome-secondary" id="welcomeSignup">Crear cuenta</button>
+      </div>
+    </div>
+    <div class="welcome-features">
+      <div class="welcome-feature"><span style="font-size:25px">🛍️</span><div><b>Compra fácil</b><span>Explora el catálogo desde tu teléfono.</span></div></div>
+      <div class="welcome-feature"><span style="font-size:25px">🚚</span><div><b>Recibe en casa</b><span>Solicita entrega o recoge en tienda.</span></div></div>
+      <div class="welcome-feature"><span style="font-size:25px">📦</span><div><b>Revisa tus pedidos</b><span>Consulta el estado de tus compras.</span></div></div>
+    </div>
+  </section>
   <div id="authPanel" class="panel hidden">
     <div class="row"><h2 id="authTitle">Iniciar sesión</h2><button class="soft" id="closeAuth">Cerrar</button></div>
     <div class="field"><label>Nombre completo (solo al crear cuenta)</label><input id="authName" autocomplete="name" placeholder="Tu nombre"></div>
@@ -55,7 +85,7 @@
     <p class="muted" id="authMessage">Al registrarte se crea una cuenta de cliente.</p>
   </div>
 
-  <section id="storeView">
+  <section id="storeView" class="hidden">
     <div class="row"><h2>Explora el catálogo</h2><span class="muted" id="productCount"></span></div>
     <input class="search" id="search" placeholder="Buscar arroz, leche, frutas..." />
     <div class="chips" id="categories"></div>
@@ -89,7 +119,7 @@
   <footer>Águilas Cibaeñas · Supermercado</footer>
 </main>
 
-<div class="cartbar"><button class="primary" id="openCart"><span>Ver carrito · <span id="cartBarCount">0</span> productos</span><span id="cartTotal">RD$ 0.00</span></button></div>
+<div class="cartbar hidden" id="cartbar"><button class="primary" id="openCart"><span>Ver carrito · <span id="cartBarCount">0</span> productos</span><span id="cartTotal">RD$ 0.00</span></button></div>
 <div id="cartModal" class="modal hidden"><div class="sheet">
   <div class="row"><h2>Tu carrito</h2><button class="soft" id="closeCart">Cerrar</button></div>
   <div id="cartItems"></div><div class="row"><strong>Total estimado</strong><strong id="cartGrandTotal">RD$ 0.00</strong></div>
@@ -155,6 +185,10 @@
     if(user){const {data}=await db.from('profiles').select('*').eq('id',user.id).maybeSingle();profile=data}
     $('accountBtn').textContent=user?(profile?.full_name?.split(' ')[0]||'Mi cuenta'):'Entrar';
     show('logoutBtn',!!user);
+    show('welcomeView',!user);
+    show('authPanel',false);
+    show('storeView',!!user);
+    show('cartbar',!!user);
     show('myOrders',!!user && profile?.role==='customer');
     show('adminView',profile?.role==='admin');
     show('driverView',profile?.role==='driver');
@@ -226,6 +260,8 @@
     toast(error?'No se guardó la configuración':'Configuración guardada');if(!error)await loadStore();
   }
 
+  $('welcomeLogin').onclick=()=>{signupMode=false;$('authTitle').textContent='Iniciar sesión';$('authSubmit').textContent='Entrar';$('toggleAuth').textContent='Crear cuenta';$('authName').parentElement.classList.add('hidden');openAuth()};
+  $('welcomeSignup').onclick=()=>{signupMode=true;$('authTitle').textContent='Crear cuenta';$('authSubmit').textContent='Registrarme';$('toggleAuth').textContent='Ya tengo cuenta';$('authName').parentElement.classList.remove('hidden');openAuth()};
   $('accountBtn').onclick=()=>user? (show('myOrders'),$('myOrders').scrollIntoView({behavior:'smooth'})):openAuth();
   $('logoutBtn').onclick=async()=>{
     if(!user)return;
@@ -237,7 +273,7 @@
     show('adminView',false);show('driverView',false);show('myOrders',false);
     signupMode=false;$('authTitle').textContent='Iniciar sesión';$('authSubmit').textContent='Entrar';$('toggleAuth').textContent='Crear cuenta';$('authName').parentElement.classList.add('hidden');
     $('authMessage').textContent='Sesión cerrada. Ingresa tus datos para volver a entrar.';
-    show('logoutBtn',false);$('accountBtn').textContent='Entrar';openAuth();toast('Sesión cerrada');
+    show('logoutBtn',false);show('storeView',false);show('cartbar',false);show('welcomeView',true);$('accountBtn').textContent='Entrar';openAuth();toast('Sesión cerrada');
   };
   $('closeAuth').onclick=()=>show('authPanel',false);$('authSubmit').onclick=submitAuth;
   $('toggleAuth').onclick=()=>{signupMode=!signupMode;$('authTitle').textContent=signupMode?'Crear cuenta':'Iniciar sesión';$('authSubmit').textContent=signupMode?'Registrarme':'Entrar';$('toggleAuth').textContent=signupMode?'Ya tengo cuenta':'Crear cuenta';$('authName').parentElement.classList.toggle('hidden',!signupMode)};
