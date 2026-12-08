@@ -95,7 +95,7 @@
 
   <section id="adminView" class="panel hidden">
     <div class="row"><h2>Administración</h2><span class="muted">Gestión de tienda</span></div>
-    <div class="tabs"><button class="active" data-tab="addProduct">Agregar producto</button><button data-tab="ordersAdmin">Pedidos</button><button data-tab="settingsAdmin">Tienda</button></div>
+    <div class="tabs"><button class="active" data-tab="addProduct">Agregar producto</button><button data-tab="ordersAdmin">Pedidos</button><button data-tab="driversAdmin">Repartidores</button><button data-tab="settingsAdmin">Tienda</button></div>
     <div id="addProduct" class="adminTab">
       <div class="field"><label>Nombre del producto</label><input id="pName" placeholder="Ej. Arroz selecto"></div>
       <div class="field"><label>Descripción</label><textarea id="pDesc" rows="2"></textarea></div>
@@ -107,6 +107,14 @@
       <button class="primary" id="saveProduct">Guardar producto</button>
     </div>
     <div id="ordersAdmin" class="adminTab hidden"><div id="adminOrders">Cargando pedidos...</div></div>
+    <div id="driversAdmin" class="adminTab hidden">
+      <div class="notice">Crea la cuenta del repartidor. Le enviaremos una invitación a su correo para que configure su propia contraseña.</div>
+      <div class="field"><label>Nombre completo</label><input id="driverName" autocomplete="name" placeholder="Nombre del repartidor"></div>
+      <div class="field"><label>Correo electrónico</label><input id="driverEmail" type="email" autocomplete="email" placeholder="repartidor@correo.com"></div>
+      <div class="field"><label>Teléfono</label><input id="driverPhone" type="tel" autocomplete="tel" placeholder="809-000-0000"></div>
+      <button class="primary" id="createDriverBtn">Crear repartidor y enviar invitación</button>
+      <p id="driverMessage" class="muted" aria-live="polite"></p>
+    </div>
     <div id="settingsAdmin" class="adminTab hidden">
       <div class="field"><label>Teléfono / WhatsApp del supermercado</label><input id="storePhone"></div>
       <div class="field"><label>Costo de entrega (RD$)</label><input id="deliveryFee" type="number" min="0" step="0.01"></div>
@@ -255,6 +263,16 @@
     const {error}=await db.from('products').insert(payload);if(error){toast('No se pudo guardar: '+error.message);return}
     ['pName','pDesc','pPrice','pImage'].forEach(id=>$(id).value='');$('pStock').value=0;toast('Producto agregado');await loadStore();
   }
+  async function createDriver(){
+    const full_name=$('driverName').value.trim(),email=$('driverEmail').value.trim(),phone=$('driverPhone').value.trim();
+    if(full_name.length<3||!email||phone.length<7){toast('Completa nombre, correo y teléfono');return}
+    const btn=$('createDriverBtn');btn.disabled=true;btn.textContent='Creando cuenta...';$('driverMessage').textContent='Enviando invitación segura...';
+    const {data,error}=await db.functions.invoke('create-driver',{body:{full_name,email,phone}});
+    btn.disabled=false;btn.textContent='Crear repartidor y enviar invitación';
+    if(error||!data?.ok){const msg=data?.error||error?.message||'No se pudo crear el repartidor';$('driverMessage').textContent=msg;toast(msg);return}
+    $('driverMessage').textContent=data.message||'Repartidor creado e invitación enviada.';
+    $('driverName').value='';$('driverEmail').value='';$('driverPhone').value='';toast('Invitación enviada al repartidor');
+  }
   async function saveSettings(){
     const {error}=await db.from('store_settings').update({contact_whatsapp:$('storePhone').value.trim(),delivery_fee:Number($('deliveryFee').value),minimum_order:Number($('minimumOrder').value)}).eq('id',true);
     toast(error?'No se guardó la configuración':'Configuración guardada');if(!error)await loadStore();
@@ -283,7 +301,7 @@
   $('closeCart').onclick=()=>show('cartModal',false);
   $('continueCheckout').onclick=()=>{if(!cart.length){toast('Añade productos primero');return}if(!user){show('cartModal',false);openAuth();toast('Inicia sesión para continuar');return}show('checkoutFields');$('continueCheckout').classList.add('hidden')};
   $('fulfillment').onchange=()=>{const d=$('fulfillment').value==='delivery';show('addressField',d);show('sectorField',d)};
-  $('placeOrder').onclick=placeOrder;$('saveProduct').onclick=saveProduct;$('saveSettings').onclick=saveSettings;
+  $('placeOrder').onclick=placeOrder;$('saveProduct').onclick=saveProduct;$('saveSettings').onclick=saveSettings;$('createDriverBtn').onclick=createDriver;
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.adminTab').forEach(x=>show(x.id,x.id===b.dataset.tab));});
   db.auth.onAuthStateChange(()=>setTimeout(loadProfile,0));
   loadStore().then(loadProfile);
