@@ -340,7 +340,7 @@
     cart=[];customerCoordinates=null;if($('customerLocationStatus'))$('customerLocationStatus').textContent='Comparte tu ubicación para facilitar la entrega.';renderCart();$('needsChange').checked=false;$('changeFor').value='';$('changeAmountField').style.display='none';show('cartModal',false);show('checkoutFields',false);$('continueCheckout').classList.remove('hidden');
     toast('Pedido #'+String(orderId).slice(0,8)+' recibido');await loadStore();await loadCustomerOrders();
   }
-  asyn  async function loadCustomerOrders(){
+  async function loadCustomerOrders(){
     const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,assigned_driver_id,address:customer_addresses(latitude,longitude,address_line,sector,recipient_name)').eq('customer_id',user.id).order('placed_at',{ascending:false}).limit(20);
     if(error){$('customerOrders').innerHTML='No se pudieron cargar tus pedidos.';return}
     const driverIds=[...new Set((data||[]).map(o=>o.assigned_driver_id).filter(Boolean))];let driverMap={};
