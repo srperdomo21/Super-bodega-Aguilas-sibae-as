@@ -88,7 +88,7 @@
     .cartbar{background:#171717f5;backdrop-filter:blur(12px);padding-top:13px}
     .cartbar button{border-radius:15px;min-height:52px}
     .welcome-hero{padding:34px 28px}
-    .map-frame{height:280px;width:100%;border-radius:16px;overflow:hidden;background:#e5e7eb;border:1px solid #e5e7eb;margin-top:12px}
+    .map-frame{position:relative;z-index:0;isolation:isolate;height:280px;width:100%;max-width:100%;border-radius:16px;overflow:hidden;background:#e5e7eb;border:1px solid #e5e7eb;margin-top:12px}.map-frame .leaflet-pane,.map-frame .leaflet-top,.map-frame .leaflet-bottom{z-index:1}.map-frame .leaflet-control{z-index:2}.modal{z-index:1000}.customer-menu{display:flex;gap:8px;overflow-x:auto;padding:8px 0 14px;position:relative;z-index:3}.customer-menu button{white-space:nowrap;background:#fff;border:1px solid #e5e5e5}.customer-menu button.active{background:#171717;color:#fff}.customer-page{position:relative;z-index:1;min-width:0}.tracking-map{height:340px}
     .gps-status{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:#16834a;background:#eaf8ef;border-radius:99px;padding:7px 10px}
     .gps-dot{width:8px;height:8px;border-radius:50%;background:#20a35a;box-shadow:0 0 0 4px #20a35a22}
     .order-card{background:#fff;border:1px solid #ececec;border-radius:18px;padding:16px;margin:12px 0;box-shadow:var(--shadow)}
@@ -197,7 +197,13 @@
       <button class="primary" id="saveSettings">Guardar configuración</button>
     </div></div></div>
   </section>
-  <section id="myOrders" class="panel hidden"><div class="row"><div><h2>Mis pedidos</h2><p class="muted">Consulta el estado y sigue tu entrega.</p></div><button class="soft" id="refreshMyOrders">Actualizar</button></div><div id="customerOrders"></div></section>
+  <nav id="customerMenu" class="customer-menu hidden" aria-label="Menú del cliente">
+    <button type="button" class="active" data-customer-page="storeView">🛍️ Tienda</button>
+    <button type="button" data-customer-page="myOrders">📦 Mis pedidos</button>
+    <button type="button" data-customer-page="trackingView">📍 Seguimiento</button>
+  </nav>
+  <section id="myOrders" class="panel hidden customer-page"><div class="row"><div><h2>Mis pedidos</h2><p class="muted">Consulta el estado de tus compras.</p></div><button class="soft" id="refreshMyOrders">Actualizar</button></div><div id="customerOrders"></div></section>
+  <section id="trackingView" class="panel hidden customer-page"><div class="row"><div><h2>Seguimiento de entrega</h2><p class="muted">El mapa solo se muestra en esta sección.</p></div><button class="soft" id="refreshTracking" type="button">Actualizar</button></div><div id="customerTracking"></div></section>
   <section id="driverView" class="panel hidden"><div class="driver-hero"><div class="row"><div><h2>Centro de entregas</h2><p>Tu jornada de reparto. Revisa el destino, activa tu GPS y actualiza cada entrega.</p></div><span class="gps-status"><i class="gps-dot"></i> GPS listo</span></div></div><div class="driver-kpis"><div class="driver-kpi"><b id="driverActiveCount">0</b><span>Entregas activas</span></div><div class="driver-kpi"><b id="driverGpsState">Inactivo</b><span>Estado de ubicación</span></div></div><div class="driver-section-title">Mis entregas asignadas</div><div id="driverOrders"></div></section>
   <footer>Águilas Cibaeñas · Supermercado</footer>
 </main>
@@ -228,7 +234,7 @@
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let user = null, profile = null, categories = [], products = [], cart = [];
   let selectedCategory = 'all', signupMode = false, storeSettings = null, drivers = [];
-  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={}, customerCoordinates=null;
+  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={}, customerCoordinates=null, customerOrdersCache=[];
   const STORE_BASE={lat:19.22832,lng:-70.33196,name:'Bomba de Cenoví'};
   const $ = id => document.getElementById(id);
   const money = n => 'RD$ ' + Number(n || 0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -292,7 +298,9 @@
     show('storeView',!!user && role==='customer');
     show('cartbar',!!user && role==='customer');
     show('cartTop',!!user && role==='customer');
-    show('myOrders',!!user && role==='customer');
+    show('customerMenu',!!user && role==='customer');
+    show('myOrders',false);show('trackingView',false);
+    if(user && role==='customer')show('storeView',true);
     show('adminView',role==='admin');
     show('driverView',role==='driver');
     if(user){
@@ -365,19 +373,24 @@
   }
   async function loadCustomerOrders(){
     const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,assigned_driver_id,address:customer_addresses(latitude,longitude,address_line,sector,recipient_name)').eq('customer_id',user.id).order('placed_at',{ascending:false}).limit(20);
-    if(error){$('customerOrders').innerHTML='No se pudieron cargar tus pedidos.';return}
-    const driverIds=[...new Set((data||[]).map(o=>o.assigned_driver_id).filter(Boolean))];let driverMap={};
+    if(error){$('customerOrders').innerHTML='No se pudieron cargar tus pedidos.';$('customerTracking').innerHTML='No se pudo cargar el seguimiento.';return}
+    customerOrdersCache=data||[];
+    const driverIds=[...new Set(customerOrdersCache.map(o=>o.assigned_driver_id).filter(Boolean))];let driverMap={};
     if(driverIds.length){const {data:ds}=await db.from('profiles').select('id,full_name,phone').in('id',driverIds);(ds||[]).forEach(d=>driverMap[d.id]=d)}
     const labels={pending:'Recibido',confirmed:'Confirmado',preparing:'Preparando pedido',ready:'Listo para salir',assigned:'Repartidor asignado',on_the_way:'Repartidor en camino',delivered:'Entregado',cancelled:'Cancelado'};
-    // El panel reemplaza su HTML al actualizarse: desmontar instancias Leaflet antiguas.
+    $('customerOrders').innerHTML=customerOrdersCache.map(o=>{const d=driverMap[o.assigned_driver_id];return '<article class="order-card"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger en tienda')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Estado: '+(labels[o.status]||escapeHTML(o.status))+'</b></div>'+(d?'<div class="muted">Repartidor: <b>'+escapeHTML(d.full_name)+'</b> · '+escapeHTML(d.phone||'Teléfono no registrado')+'</div>':'')+'</article>'}).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
+    renderCustomerTracking(customerOrdersCache,driverMap);
+  }
+  function renderCustomerTracking(orders,driverMap={}){
     Object.keys(liveMaps).filter(id=>id.startsWith('customer-map-')).forEach(id=>{
-      const item=liveMaps[id];
-      if(item?.channel)db.removeChannel(item.channel);
-      if(item?.map){try{item.map.remove()}catch(e){}}
-      delete liveMaps[id];
+      const item=liveMaps[id];if(item?.channel)db.removeChannel(item.channel);if(item?.map){try{item.map.remove()}catch(e){}}delete liveMaps[id];
     });
-    $('customerOrders').innerHTML=(data||[]).map(o=>{const d=driverMap[o.assigned_driver_id];const hasDest=o.address?.latitude!=null&&o.address?.longitude!=null;return '<article class="order-card customer-order"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger en tienda')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Estado: '+(labels[o.status]||escapeHTML(o.status))+'</b></div>'+(d?'<div class="muted">Repartidor: <b>'+escapeHTML(d.full_name)+'</b> · '+escapeHTML(d.phone||'Teléfono no registrado')+'</div>':'')+(o.status==='on_the_way'&&o.fulfillment==='delivery'?'<div class="tracking-head"><span class="gps-status"><i class="gps-dot"></i> Seguimiento en vivo</span><span class="muted">Vista satelital</span></div><div id="customer-map-'+o.id+'" class="map-frame tracking-map"></div><p class="muted" id="customer-map-status-'+o.id+'">Esperando señal GPS del repartidor…</p>'+(hasDest?'':'<p class="muted">No hay coordenadas de entrega guardadas para este pedido.</p>'):'')+'</article>'}).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
-    (data||[]).filter(o=>o.status==='on_the_way'&&o.fulfillment==='delivery').forEach(o=>watchCustomerLocation(o.id,o.address));
+    const active=(orders||[]).filter(o=>o.status==='on_the_way'&&o.fulfillment==='delivery');
+    $('customerTracking').innerHTML=active.map(o=>{
+      const d=driverMap[o.assigned_driver_id],hasDest=o.address?.latitude!=null&&o.address?.longitude!=null;
+      return '<article class="order-card"><div class="row"><b>Pedido #'+o.order_number+'</b><span class="gps-status"><i class="gps-dot"></i> En camino</span></div>'+(d?'<p class="muted">Repartidor: <b>'+escapeHTML(d.full_name)+'</b> · '+escapeHTML(d.phone||'')+'</p>':'')+'<div class="tracking-head"><b>Ubicación de tu entrega</b><span class="muted">Mapa en vivo</span></div><div id="customer-map-'+o.id+'" class="map-frame tracking-map"></div><p class="muted" id="customer-map-status-'+o.id+'">Esperando señal GPS del repartidor…</p>'+(hasDest?'':'<p class="notice">Este pedido no tiene coordenadas de entrega guardadas. El mapa mostrará la ubicación del supermercado cuando esté disponible.</p>')+'</article>';
+    }).join('')||'<div class="notice">No tienes entregas en camino ahora mismo. Cuando el repartidor inicie tu entrega, el mapa aparecerá aquí.</div>';
+    active.forEach(o=>watchCustomerLocation(o.id,o.address));
   }
   function makeMap(id,lat=STORE_BASE.lat,lng=STORE_BASE.lng,showStore=true){
     if(!window.L){const el=$(id);if(el)el.innerHTML='<div class="notice">No se pudo cargar la librería del mapa. Recarga la aplicación.</div>';return null}
@@ -544,9 +557,17 @@
 
   $('welcomeLogin').onclick=()=>{signupMode=false;$('authTitle').textContent='Iniciar sesión';$('authSubmit').textContent='Entrar';$('toggleAuth').textContent='Crear cuenta';$('authName').parentElement.classList.add('hidden');openAuth()};
   $('welcomeSignup').onclick=()=>{signupMode=true;$('authTitle').textContent='Crear cuenta';$('authSubmit').textContent='Registrarme';$('toggleAuth').textContent='Ya tengo cuenta';$('authName').parentElement.classList.remove('hidden');openAuth()};
-  $('accountBtn').onclick=()=>user? (show('myOrders'),$('myOrders').scrollIntoView({behavior:'smooth'})):openAuth();
+  $('accountBtn').onclick=()=>user? (showCustomerPage('myOrders')):openAuth();
   $('refreshDriversBtn').onclick=loadDrivers;
   if($('refreshMyOrders'))$('refreshMyOrders').onclick=loadCustomerOrders;
+  if($('refreshTracking'))$('refreshTracking').onclick=loadCustomerOrders;
+  function showCustomerPage(page){
+    ['storeView','myOrders','trackingView'].forEach(id=>show(id,id===page));
+    document.querySelectorAll('[data-customer-page]').forEach(b=>b.classList.toggle('active',b.dataset.customerPage===page));
+    if(page==='trackingView')requestAnimationFrame(()=>Object.keys(liveMaps).filter(id=>id.startsWith('customer-map-')).forEach(id=>liveMaps[id]?.map?.invalidateSize(true)));
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  document.querySelectorAll('[data-customer-page]').forEach(b=>b.onclick=()=>showCustomerPage(b.dataset.customerPage));
   $('logoutBtn').onclick=async()=>{
     if(!user)return;
     $('logoutBtn').disabled=true;$('logoutBtn').textContent='Saliendo...';
@@ -554,7 +575,7 @@
     $('logoutBtn').disabled=false;$('logoutBtn').textContent='Cerrar sesión';
     if(error){toast('No se pudo cerrar sesión: '+error.message);return}
     stopDriverGPS();user=null;profile=null;cart=[];renderCart();
-    show('adminView',false);show('driverView',false);show('myOrders',false);
+    show('adminView',false);show('driverView',false);show('myOrders',false);show('trackingView',false);show('customerMenu',false);
     signupMode=false;$('authTitle').textContent='Iniciar sesión';$('authSubmit').textContent='Entrar';$('toggleAuth').textContent='Crear cuenta';$('authName').parentElement.classList.add('hidden');
     $('authMessage').textContent='Sesión cerrada. Ingresa tus datos para volver a entrar.';
     show('logoutBtn',false);show('storeView',false);show('cartbar',false);show('welcomeView',true);$('accountBtn').textContent='Entrar';openAuth();toast('Sesión cerrada');
