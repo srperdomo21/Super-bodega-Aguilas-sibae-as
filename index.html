@@ -88,6 +88,7 @@
     .cartbar{background:#171717f5;backdrop-filter:blur(12px);padding-top:13px}
     .cartbar button{border-radius:15px;min-height:52px}
     .welcome-hero{padding:34px 28px}
+    .delivery-motorcycle-marker{background:transparent;border:0}.delivery-motorcycle-marker span{display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;background:#fff;border:3px solid #f5b400;box-shadow:0 3px 12px #0005;font-size:27px;line-height:1}
     .map-frame{position:relative;z-index:0;isolation:isolate;height:280px;width:100%;max-width:100%;border-radius:16px;overflow:hidden;background:#e5e7eb;border:1px solid #e5e7eb;margin-top:12px}.map-frame .leaflet-pane,.map-frame .leaflet-top,.map-frame .leaflet-bottom{z-index:1}.map-frame .leaflet-control{z-index:2}.modal{z-index:1000}.customer-menu{display:flex;gap:8px;overflow-x:auto;padding:8px 0 14px;position:relative;z-index:3}.customer-menu button{white-space:nowrap;background:#fff;border:1px solid #e5e5e5}.customer-menu button.active{background:#171717;color:#fff}.customer-page{position:relative;z-index:1;min-width:0}.tracking-map{height:340px}
     .gps-status{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:#16834a;background:#eaf8ef;border-radius:99px;padding:7px 10px}
     .gps-dot{width:8px;height:8px;border-radius:50%;background:#20a35a;box-shadow:0 0 0 4px #20a35a22}
@@ -487,7 +488,10 @@
     if(!loc||!Number.isFinite(Number(loc.latitude))||!Number.isFinite(Number(loc.longitude)))return;
     const item=liveMaps[mapId];if(!item)return;
     const pos=[Number(loc.latitude),Number(loc.longitude)];
-    if(!item.marker)item.marker=L.marker(pos).addTo(item.map).bindPopup('📍 Repartidor en vivo');else item.marker.setLatLng(pos);
+    if(!item.marker){
+      const motorcycleIcon=L.divIcon({className:'delivery-motorcycle-marker',html:'<span role="img" aria-label="Motocicleta del repartidor">🏍️</span>',iconSize:[46,46],iconAnchor:[23,23],popupAnchor:[0,-20]});
+      item.marker=L.marker(pos,{icon:motorcycleIcon,zIndexOffset:1000}).addTo(item.map).bindPopup('<b>🏍️ Repartidor en vivo</b>');
+    }else item.marker.setLatLng(pos);
     if(item.destinationMarker)drawCustomerRoute(mapId,pos,item.destinationMarker.getLatLng());
     if(!item.hasCentered){
       const bounds=[pos];if(item.destinationMarker)bounds.push(item.destinationMarker.getLatLng());item.map.fitBounds(bounds,{padding:[30,30],maxZoom:16});item.hasCentered=true;
