@@ -93,6 +93,8 @@
     .gps-status{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:#16834a;background:#eaf8ef;border-radius:99px;padding:7px 10px}
     .gps-dot{width:8px;height:8px;border-radius:50%;background:#20a35a;box-shadow:0 0 0 4px #20a35a22}
     .order-card{background:#fff;border:1px solid #ececec;border-radius:18px;padding:16px;margin:12px 0;box-shadow:var(--shadow)}
+    button.danger{background:#b91c1c;color:#fff;border:1px solid #b91c1c;border-radius:12px;padding:12px;font-weight:800;width:100%;margin-top:8px}
+    button.danger:disabled{opacity:.6;cursor:wait}
     .adminTab h3{margin-top:0}
     /* Panel de trabajo exclusivo del repartidor y mapa del cliente */
     body[data-role="driver"]{background:#f3f4f6}
@@ -531,10 +533,21 @@
   async function loadAdminOrders(){
     await loadDrivers();
     const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,customer_id,assigned_driver_id,fulfillment,delivery_note,address:customer_addresses(phone,recipient_name)').order('placed_at',{ascending:false}).limit(50);
-    $('adminOrders').innerHTML=error?'Error cargando pedidos: '+escapeHTML(error.message):(data||[]).map(o=>'<div class="panel"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger en tienda')+'</div></div><b>'+money(o.total)+'</b></div><div class="field"><label>Estado del pedido</label><select data-status="'+o.id+'"><option value="pending">Pendiente</option><option value="confirmed">Confirmado</option><option value="preparing">Preparando</option><option value="ready">Listo</option><option value="cancelled">Cancelado</option><option value="assigned">Enviado</option><option value="on_the_way">En camino</option><option value="delivered">Entregado</option></select></div><div class="field"><label>Nombre y teléfono del repartidor</label><select data-assign="'+o.id+'"><option value="">Selecciona repartidor</option>'+drivers.map(d=>'<option value="'+d.id+'" '+(o.assigned_driver_id===d.id?'selected':'')+'>'+escapeHTML(d.full_name)+' · '+escapeHTML(d.phone||'sin teléfono')+'</option>').join('')+'</select></div><button class="primary" data-send="'+o.id+'" '+(!drivers.length?'disabled':'')+'>Enviar pedido al cliente</button><button class="soft" data-whatsapp="'+o.id+'">Enviar factura por WhatsApp</button>'+(o.delivery_note?'<div class="notice"><b>Nota de pago / devuelta:</b> '+escapeHTML(o.delivery_note)+'</div>':'')+'</div>').join('')||'<p>No hay pedidos todavía.</p>';
+    $('adminOrders').innerHTML=error?'Error cargando pedidos: '+escapeHTML(error.message):(data||[]).map(o=>'<div class="panel"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger en tienda')+'</div></div><b>'+money(o.total)+'</b></div><div class="field"><label>Estado del pedido</label><select data-status="'+o.id+'"><option value="pending">Pendiente</option><option value="confirmed">Confirmado</option><option value="preparing">Preparando</option><option value="ready">Listo</option><option value="cancelled">Cancelado</option><option value="assigned">Enviado</option><option value="on_the_way">En camino</option><option value="delivered">Entregado</option></select></div><div class="field"><label>Nombre y teléfono del repartidor</label><select data-assign="'+o.id+'"><option value="">Selecciona repartidor</option>'+drivers.map(d=>'<option value="'+d.id+'" '+(o.assigned_driver_id===d.id?'selected':'')+'>'+escapeHTML(d.full_name)+' · '+escapeHTML(d.phone||'sin teléfono')+'</option>').join('')+'</select></div><button class="primary" data-send="'+o.id+'" '+(!drivers.length?'disabled':'')+'>Enviar pedido al cliente</button><button class="soft" data-whatsapp="'+o.id+'">Enviar factura por WhatsApp</button><button class="danger" data-delete-order="'+o.id+'" type="button">🗑️ Eliminar pedido</button>'+(o.delivery_note?'<div class="notice"><b>Nota de pago / devuelta:</b> '+escapeHTML(o.delivery_note)+'</div>':'')+'</div>').join('')||'<p>No hay pedidos todavía.</p>';
     $('adminOrders').querySelectorAll('[data-status]').forEach(s=>{const o=data.find(x=>x.id===s.dataset.status);s.value=o.status;s.onchange=async()=>{const {error}=await db.from('orders').update({status:s.value}).eq('id',o.id);toast(error?'No se pudo actualizar':'Estado actualizado')}});
     $('adminOrders').querySelectorAll('[data-send]').forEach(btn=>btn.onclick=()=>sendOrderToDriver(btn.dataset.send));
     $('adminOrders').querySelectorAll('[data-whatsapp]').forEach(btn=>btn.onclick=()=>sendInvoiceWhatsApp(btn.dataset.whatsapp));
+    $('adminOrders').querySelectorAll('[data-delete-order]').forEach(btn=>btn.onclick=()=>deleteAdminOrder(btn.dataset.deleteOrder,btn));
+  }
+  async function deleteAdminOrder(orderId,button){
+    const card=button.closest('.panel');
+    const orderLabel=card?.querySelector('b')?.textContent||'este pedido';
+    if(!confirm('¿Eliminar '+orderLabel+' definitivamente? También se eliminarán sus artículos, pagos y datos de ubicación GPS. Esta acción no se puede deshacer.'))return;
+    button.disabled=true;button.textContent='Eliminando...';
+    const {error}=await db.from('orders').delete().eq('id',orderId);
+    if(error){button.disabled=false;button.textContent='🗑️ Eliminar pedido';toast('No se pudo eliminar: '+error.message);return}
+    toast('Pedido eliminado correctamente.');
+    await loadAdminOrders();
   }
   async function sendInvoiceWhatsApp(orderId){
     const win=window.open('about:blank','_blank');
