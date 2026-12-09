@@ -241,8 +241,13 @@
     toast('Pedido #'+String(orderId).slice(0,8)+' recibido');await loadStore();await loadCustomerOrders();
   }
   async function loadCustomerOrders(){
-    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment').eq('customer_id',user.id).order('placed_at',{ascending:false}).limit(20);
-    $('customerOrders').innerHTML=error?'No se pudieron cargar tus pedidos.':(data||[]).map(o=>`<div class="itemline"><div><b>Pedido #${o.order_number}</b><div class="muted">${new Date(o.placed_at).toLocaleString('es-DO')} · ${o.fulfillment==='delivery'?'A domicilio':'Recoger'}</div></div><div style="text-align:right"><b>${money(o.total)}</b><div class="muted">${escapeHTML(o.status)}</div></div></div>`).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
+    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,assigned_driver_id').eq('customer_id',user.id).order('placed_at',{ascending:false}).limit(20);
+    if(error){$('customerOrders').innerHTML='No se pudieron cargar tus pedidos.';return}
+    const driverIds=[...new Set((data||[]).map(o=>o.assigned_driver_id).filter(Boolean))];
+    let driverMap={};
+    if(driverIds.length){const {data:ds}=await db.from('profiles').select('id,full_name,phone').in('id',driverIds);(ds||[]).forEach(d=>driverMap[d.id]=d)}
+    const labels={pending:'Recibido',confirmed:'Confirmado',preparing:'Preparando pedido',ready:'Listo para salir',assigned:'Enviado',on_the_way:'En camino',delivered:'Entregado',cancelled:'Cancelado'};
+    $('customerOrders').innerHTML=(data||[]).map(o=>{const d=driverMap[o.assigned_driver_id];return '<div class="panel"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Estado: '+(labels[o.status]||escapeHTML(o.status))+'</b></div>'+(d?'<div class="muted">Repartidor: <b>'+escapeHTML(d.full_name)+'</b> · '+escapeHTML(d.phone||'Teléfono no registrado')+'</div>':'')+(o.status==='on_the_way'?'<div class="notice">Tu pedido está en camino. El seguimiento GPS se mostrará cuando esté configurado el mapa y el repartidor comparta su ubicación.</div>':'')+'</div>'}).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
   }
   async function loadDrivers(){
     const {data,error}=await db.from('profiles').select('id,full_name,phone').eq('role','driver').order('full_name');
