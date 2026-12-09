@@ -162,7 +162,7 @@
 
   <section id="adminView" class="panel hidden">
     <div class="row"><h2>Administración</h2><span class="muted">Gestión de tienda</span></div>
-    <div class="admin-layout"><nav class="admin-menu" aria-label="Menú de administración"><button class="active" data-tab="addProduct">＋ Productos</button><button data-tab="ordersAdmin">📦 Pedidos</button><button data-tab="driversAdmin">🚚 Repartidores</button><button data-tab="settingsAdmin">⚙️ Tienda</button></nav><div class="admin-content"><div id="addProduct" class="adminTab">
+    <div class="admin-layout"><nav class="admin-menu" aria-label="Menú de administración"><button class="active" data-tab="addProduct">＋ Productos</button><button data-tab="catalogAdmin">🛍️ Ver catálogo</button><button data-tab="ordersAdmin">📦 Pedidos</button><button data-tab="driversAdmin">🚚 Repartidores</button><button data-tab="settingsAdmin">⚙️ Tienda</button></nav><div class="admin-content"><div id="addProduct" class="adminTab">
       <div class="field"><label>Nombre del producto</label><input id="pName" placeholder="Ej. Arroz selecto"></div>
       <div class="field"><label>Descripción</label><textarea id="pDesc" rows="2"></textarea></div>
       <div class="field"><label>Categoría</label><select id="pCategory"></select></div>
@@ -171,6 +171,14 @@
       <div class="field"><label>Unidad</label><select id="pUnit"><option>unidad</option><option>libra</option><option>paquete</option><option>botella</option><option>caja</option><option>funda</option><option>kg</option></select></div>
       <div class="field"><label>URL de imagen (opcional)</label><input id="pImage" type="url" placeholder="https://..."></div>
       <button class="primary" id="saveProduct">Guardar producto</button>
+    </div>
+    <div id="catalogAdmin" class="adminTab hidden">
+      <div class="row"><div><h3>Catálogo de la tienda</h3><p class="muted">Vista general de productos, imágenes, precios y existencias.</p></div><button class="soft" id="refreshAdminCatalog" type="button">↻ Actualizar</button></div>
+      <div class="row"><b id="adminProductCount">Cargando productos...</b></div>
+      <input class="search" id="adminSearch" placeholder="Buscar productos por nombre o descripción...">
+      <div class="chips" id="adminCategories"></div>
+      <div id="adminProducts" class="grid"></div>
+      <div id="adminEmptyProducts" class="panel hidden">No hay productos en esta categoría o búsqueda.</div>
     </div>
     <div id="ordersAdmin" class="adminTab hidden"><div id="adminOrders">Cargando pedidos...</div></div>
     <div id="driversAdmin" class="adminTab hidden">
@@ -232,7 +240,7 @@
     const {data:c,error:ce}=await db.from('categories').select('*').eq('is_active',true).order('sort_order');
     if(ce){toast('No se pudieron cargar las categorías');return}
     categories=c||[];renderCategories();
-    const {data:p,error:pe}=await db.from('products').select('*').eq('is_available',true).order('name');
+    const {data:p,error:pe}=await db.from('products').select('*').order('name');
     if(pe){toast('No se pudo cargar el catálogo');return}
     products=p||[];renderProducts();fillCategorySelect();
     $('productCount').textContent=products.length+' productos';
@@ -243,10 +251,25 @@
   }
   function renderProducts(){
     const q=$('search').value.trim().toLowerCase();
-    const list=products.filter(p=>(selectedCategory==='all'||p.category_id===selectedCategory)&&(!q||(p.name+' '+(p.description||'')).toLowerCase().includes(q)));
+    const list=products.filter(p=>p.is_available!==false&&(selectedCategory==='all'||p.category_id===selectedCategory)&&(!q||(p.name+' '+(p.description||'')).toLowerCase().includes(q)));
     $('products').innerHTML=list.map(p=>`<article class="card"><div class="photo">${p.image_url?`<img src="${escapeHTML(p.image_url)}" alt="${escapeHTML(p.name)}" loading="lazy">`:'🛍️'}</div><div class="info"><h3>${escapeHTML(p.name)}</h3><div class="muted">${escapeHTML(p.unit)} · ${p.stock_quantity>0?'Disponible':'Agotado'}</div><div class="price">${money(p.price)}</div><div class="row"><span class="muted">${p.stock_quantity} en existencia</span><button class="primary" data-add="${p.id}" ${p.stock_quantity<=0?'disabled':''}>Añadir</button></div></div></article>`).join('');
     show('emptyProducts',list.length===0);
     $('products').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>addToCart(b.dataset.add));
+  }
+  let adminSelectedCategory='all';
+  function renderAdminCatalog(){
+    const q=$('adminSearch').value.trim().toLowerCase();
+    const list=products.filter(p=>(adminSelectedCategory==='all'||p.category_id===adminSelectedCategory)&&(!q||(p.name+' '+(p.description||'')).toLowerCase().includes(q)));
+    $('adminProductCount').textContent=products.length+' productos registrados';
+    $('adminCategories').innerHTML='<button class="chip '+(adminSelectedCategory==='all'?'active':'')+'" data-admin-cat="all">Todo</button>'+categories.map(cat=>'<button class="chip '+(adminSelectedCategory===cat.id?'active':'')+'" data-admin-cat="'+cat.id+'">'+escapeHTML(cat.name)+'</button>').join('');
+    $('adminCategories').querySelectorAll('[data-admin-cat]').forEach(b=>b.onclick=()=>{adminSelectedCategory=b.dataset.adminCat;renderAdminCatalog()});
+    $('adminProducts').innerHTML=list.map(p=>'<article class="card"><div class="photo">'+(p.image_url?'<img src="'+escapeHTML(p.image_url)+'" alt="'+escapeHTML(p.name)+'" loading="lazy">':'🛍️')+'</div><div class="info"><h3>'+escapeHTML(p.name)+'</h3><div class="muted">'+escapeHTML(p.unit||'unidad')+' · '+(p.is_available===false?'No publicado':'Publicado')+'</div><div class="price">'+money(p.price)+'</div><div class="muted">Existencia: '+Number(p.stock_quantity||0)+'</div>'+(p.description?'<p class="muted">'+escapeHTML(p.description)+'</p>':'')+'</div></article>').join('');
+    show('adminEmptyProducts',list.length===0);
+  }
+  async function refreshAdminCatalog(){
+    const btn=$('refreshAdminCatalog');if(btn){btn.disabled=true;btn.textContent='Actualizando...'}
+    await loadStore();renderAdminCatalog();
+    if(btn){btn.disabled=false;btn.textContent='↻ Actualizar'}
   }
   function fillCategorySelect(){$('pCategory').innerHTML=categories.map(c=>`<option value="${c.id}">${escapeHTML(c.name)}</option>`).join('')}
   function addToCart(id){const p=products.find(x=>x.id===id);if(!p)return;const old=cart.find(x=>x.id===id);if(old)old.qty++;else cart.push({id,qty:1});renderCart();toast('Producto añadido')}
@@ -505,14 +528,14 @@
   $('forgotPasswordBtn').onclick=requestPasswordRecovery;$('saveNewPassword').onclick=saveRecoveredPassword;
   $('toggleAuth').onclick=()=>{signupMode=!signupMode;$('authTitle').textContent=signupMode?'Crear cuenta':'Iniciar sesión';$('authSubmit').textContent=signupMode?'Registrarme':'Entrar';$('toggleAuth').textContent=signupMode?'Ya tengo cuenta':'Crear cuenta';$('authName').parentElement.classList.toggle('hidden',!signupMode)};
   $('authName').parentElement.classList.add('hidden');
-  $('search').oninput=renderProducts;
+  $('search').oninput=renderProducts;$('adminSearch').oninput=renderAdminCatalog;$('refreshAdminCatalog').onclick=refreshAdminCatalog;
   $('cartTop').onclick=()=>{show('cartModal');renderCart()};$('openCart').onclick=()=>{show('cartModal');renderCart()};
   $('closeCart').onclick=()=>show('cartModal',false);
   $('continueCheckout').onclick=()=>{if(!cart.length){toast('Añade productos primero');return}if(!user){show('cartModal',false);openAuth();toast('Inicia sesión para continuar');return}show('checkoutFields');$('continueCheckout').classList.add('hidden')};
   $('fulfillment').onchange=()=>{const d=$('fulfillment').value==='delivery';show('addressField',d);show('sectorField',d)};
   $('captureCustomerLocation').onclick=captureCustomerLocation;
   $('placeOrder').onclick=placeOrder;$('saveProduct').onclick=saveProduct;$('saveSettings').onclick=saveSettings;$('createDriverBtn').onclick=createDriver;
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.adminTab').forEach(x=>show(x.id,x.id===b.dataset.tab));if(b.dataset.tab==='driversAdmin')loadDrivers();if(b.dataset.tab==='ordersAdmin')loadAdminOrders();});
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.adminTab').forEach(x=>show(x.id,x.id===b.dataset.tab));if(b.dataset.tab==='driversAdmin')loadDrivers();if(b.dataset.tab==='ordersAdmin')loadAdminOrders();if(b.dataset.tab==='catalogAdmin')renderAdminCatalog();});
   db.auth.onAuthStateChange((event,session)=>{
     if(event==='PASSWORD_RECOVERY'){
       signupMode=false;$('authTitle').textContent='Cambiar contraseña';$('authSubmit').classList.add('hidden');$('toggleAuth').classList.add('hidden');$('forgotPasswordBtn').classList.add('hidden');$('authName').parentElement.classList.add('hidden');$('authPassword').parentElement.classList.add('hidden');show('authPanel',true);show('recoveryPanel',true);$('authMessage').textContent='Escribe una contraseña nueva para tu cuenta.';$('authPanel').scrollIntoView({behavior:'smooth'});
