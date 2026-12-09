@@ -215,8 +215,20 @@
   <div id="checkoutFields" class="hidden">
     <h3>Datos del pedido</h3>
     <div class="field"><label>Entrega</label><select id="fulfillment"><option value="delivery">A domicilio</option><option value="pickup">Recoger en tienda</option></select></div>
-    <div class="field" id="addressField"><label>Dirección completa</label><input id="addressLine" placeholder="Calle, número, sector"><button type="button" class="soft" id="captureCustomerLocation" style="width:100%;margin-top:8px">📍 Usar mi ubicación exacta</button><p class="muted" id="customerLocationStatus">Comparte tu ubicación para facilitar la entrega.</p></div>
-    <div class="field" id="sectorField"><label>Sector / barrio</label><input id="sector" placeholder="Sector"></div>
+    <div class="field" id="addressField">
+      <label>Nombre de quien recibe</label><input id="recipientName" placeholder="Nombre de la persona que recibirá">
+      <label style="margin-top:10px">Dirección completa</label><input id="addressLine" placeholder="Calle, número, referencia">
+      <div class="row" style="margin-top:9px"><button type="button" class="primary" id="openLocationPicker">📍 Elegir ubicación en el mapa</button><button type="button" class="soft" id="captureCustomerLocation">Usar mi GPS</button></div>
+      <div id="locationPicker" class="hidden" style="margin-top:12px">
+        <label>Buscar destino (ej. Ranchito, La Vega)</label>
+        <div class="row"><input id="locationSearch" placeholder="Escribe sector, municipio o dirección"><button type="button" class="soft" id="searchDestination">Buscar</button></div>
+        <div id="locationSearchResults" class="muted" style="margin:6px 0"></div>
+        <div id="destinationMap" class="map-frame" style="height:320px"></div>
+        <p class="muted">Mueve el pin o toca el mapa para marcar la casa o punto exacto.</p>
+      </div>
+      <p class="muted" id="customerLocationStatus">Selecciona el lugar donde recibirá el pedido la otra persona.</p>
+    </div>
+    <div class="field" id="sectorField"><label>Sector / barrio</label><input id="sector" placeholder="Sector o comunidad"><label style="margin-top:10px">Ciudad / municipio</label><input id="deliveryCity" placeholder="Ej. La Vega, Santiago, San Francisco de Macorís"></div>
     <div class="field"><label>Teléfono de contacto</label><input id="phone" type="tel" placeholder="809..."></div>
     <div class="field"><label>Método de pago</label><select id="paymentMethod"><option value="cash">Efectivo al recibir</option><option value="bank_transfer">Transferencia bancaria</option></select></div><div id="changeFields" class="panel"><label style="display:flex;gap:8px;align-items:center"><input id="needsChange" type="checkbox" style="width:auto"> Necesito devuelta (cambio)</label><div class="field" id="changeAmountField" style="display:none"><label>¿Con cuánto vas a pagar? (RD$)</label><input id="changeFor" type="number" min="0" step="0.01" placeholder="Ej. 2000"></div></div>
     <div class="field"><label>Nota para el pedido</label><textarea id="orderNote" rows="2" placeholder="Indicaciones opcionales"></textarea></div>
@@ -234,7 +246,7 @@
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let user = null, profile = null, categories = [], products = [], cart = [];
   let selectedCategory = 'all', signupMode = false, storeSettings = null, drivers = [];
-  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={}, customerCoordinates=null, customerOrdersCache=[];
+  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={}, customerCoordinates=null, customerOrdersCache=[], destinationPickerMap=null,destinationPickerMarker=null;
   const STORE_BASE={lat:19.22832,lng:-70.33196,name:'Bomba de Cenoví'};
   const $ = id => document.getElementById(id);
   const money = n => 'RD$ ' + Number(n || 0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -344,11 +356,42 @@
   }
   $('paymentMethod').addEventListener('change',()=>{show('changeFields',$('paymentMethod').value==='cash');if($('paymentMethod').value!=='cash')$('needsChange').checked=false});
   $('needsChange').addEventListener('change',()=>{$('changeAmountField').style.display=$('needsChange').checked?'block':'none'});
-  async function captureCustomerLocation(){
-    if(!navigator.geolocation){toast('Este navegador no permite obtener ubicación');return}
-    if(!window.isSecureContext){toast('La ubicación requiere abrir la tienda mediante HTTPS');return}
-    const status=$('customerLocationStatus');if(status)status.textContent='Solicitando ubicación…';
-    navigator.geolocation.getCurrentPosition(pos=>{customerCoordinates={latitude:pos.coords.latitude,longitude:pos.coords.longitude};if(status)status.textContent='Ubicación guardada · precisión aproximada '+Math.round(pos.coords.accuracy)+' m';toast('Ubicación de entrega agregada')},err=>{customerCoordinates=null;if(status)status.textContent='No se obtuvo ubicación: '+err.message+'. Puedes continuar con la dirección escrita.';toast('No se pudo obtener ubicación')},{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+  function setDestination(lat,lng,label=''){
+    customerCoordinates={latitude:Number(lat),longitude:Number(lng)};
+    if(destinationPickerMarker)destinationPickerMarker.setLatLng([lat,lng]);
+    if(destinationPickerMap)destinationPickerMap.setView([lat,lng],16);
+    if(label&&!$('addressLine').value.trim())$('addressLine').value=label;
+    $('customerLocationStatus').textContent='Destino seleccionado · '+Number(lat).toFixed(5)+', '+Number(lng).toFixed(5);
+  }
+  function openDestinationPicker(){
+    show('locationPicker',true);
+    if(!window.L){toast('No se pudo cargar el mapa. Escribe la dirección manualmente.');return}
+    if(!destinationPickerMap){
+      destinationPickerMap=L.map('destinationMap',{scrollWheelZoom:false}).setView([19.45,-70.7],8);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(destinationPickerMap);
+      destinationPickerMarker=L.marker([19.45,-70.7],{draggable:true}).addTo(destinationPickerMap).bindPopup('Destino del pedido');
+      destinationPickerMap.on('click',e=>{setDestination(e.latlng.lat,e.latlng.lng);});
+      destinationPickerMarker.on('dragend',()=>{const p=destinationPickerMarker.getLatLng();setDestination(p.lat,p.lng)});
+      setTimeout(()=>destinationPickerMap.invalidateSize(true),200);
+    }else setTimeout(()=>destinationPickerMap.invalidateSize(true),150);
+    if(customerCoordinates){destinationPickerMarker.setLatLng([customerCoordinates.latitude,customerCoordinates.longitude]);destinationPickerMap.setView([customerCoordinates.latitude,customerCoordinates.longitude],15)}
+  }
+  async function searchDestination(){
+    const q=$('locationSearch').value.trim();if(!q){toast('Escribe un lugar para buscar');return}
+    $('locationSearchResults').textContent='Buscando lugares…';
+    try{
+      const url='https://photon.komoot.io/api/?q='+encodeURIComponent(q+', República Dominicana')+'&lat=19.45&lon=-70.7&limit=6';
+      const res=await fetch(url);if(!res.ok)throw new Error('No se pudo consultar el buscador');
+      const json=await res.json(),features=json.features||[];
+      if(!features.length){$('locationSearchResults').textContent='No encontramos ese lugar. Prueba con el municipio o una referencia cercana.';return}
+      $('locationSearchResults').innerHTML=features.map((f,i)=>{const p=f.properties||{},label=[p.name,p.street,p.district,p.city,p.state].filter(Boolean).join(', ');return '<button type="button" class="soft" data-destination-result="'+i+'" style="display:block;width:100%;margin:4px 0;text-align:left">'+escapeHTML(label||'Ubicación encontrada')+'</button>'}).join('');
+      $('locationSearchResults').querySelectorAll('[data-destination-result]').forEach(b=>b.onclick=()=>{const f=features[Number(b.dataset.destinationResult)],coords=f.geometry.coordinates,p=f.properties||{},label=[p.name,p.street,p.district,p.city,p.state].filter(Boolean).join(', ');setDestination(coords[1],coords[0],label);destinationPickerMap.setView([coords[1],coords[0]],16);if(p.city||p.state)$('deliveryCity').value=[p.city,p.state].filter(Boolean).join(', ');if(p.district||p.suburb)$('sector').value=p.district||p.suburb;$('locationSearchResults').textContent='Destino elegido: '+label;});
+    }catch(e){$('locationSearchResults').textContent='No se pudo buscar el lugar. Puedes marcarlo tocando el mapa.'}
+  }
+  function captureCustomerLocation(){
+    if(!navigator.geolocation||!window.isSecureContext){toast('GPS no disponible; elige el destino en el mapa');return}
+    const status=$('customerLocationStatus');status.textContent='Solicitando GPS…';
+    navigator.geolocation.getCurrentPosition(pos=>{setDestination(pos.coords.latitude,pos.coords.longitude,'Mi ubicación actual');openDestinationPicker();toast('Ubicación actual seleccionada')},err=>{status.textContent='No se obtuvo GPS: '+err.message+'. Busca el destino en el mapa.';toast('No se pudo obtener ubicación')},{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
   }
   async function placeOrder(){
     if(!user){show('cartModal',false);openAuth();toast('Inicia sesión para pedir');return}
@@ -358,9 +401,10 @@
     if(needsChange&&(!changeFor||changeFor<=0)){toast('Indica con cuánto vas a pagar para calcular la devuelta');return}
     let addressId=null;
     if(fulfillment==='delivery'){
-      const line=$('addressLine').value.trim(),sector=$('sector').value.trim(),phone=$('phone').value.trim();
-      if(!line||!phone){toast('Completa dirección y teléfono');return}
-      const {data:addr,error:ae}=await db.from('customer_addresses').insert({customer_id:user.id,label:'Entrega',recipient_name:profile?.full_name||user.email,phone,address_line:line,sector,city:'San Francisco de Macorís',latitude:customerCoordinates?.latitude??null,longitude:customerCoordinates?.longitude??null,is_default:true}).select('id').single();
+      const line=$('addressLine').value.trim(),sector=$('sector').value.trim(),city=$('deliveryCity').value.trim(),phone=$('phone').value.trim(),recipient=$('recipientName').value.trim();
+      if(!line||!phone||!recipient){toast('Completa dirección, nombre de quien recibe y teléfono');return}
+      if(!customerCoordinates){toast('Selecciona el destino exacto en el mapa o usa el GPS del destinatario');return}
+      const {data:addr,error:ae}=await db.from('customer_addresses').insert({customer_id:user.id,label:'Entrega',recipient_name:recipient,phone,address_line:line,sector,city:city||null,latitude:customerCoordinates.latitude,longitude:customerCoordinates.longitude,is_default:false}).select('id').single();
       if(ae){toast('No se pudo guardar la dirección: '+ae.message);return}addressId=addr.id;
     }
     const items=cart.map(x=>({product_id:x.id,quantity:x.qty}));
@@ -590,6 +634,9 @@
   $('continueCheckout').onclick=()=>{if(!cart.length){toast('Añade productos primero');return}if(!user){show('cartModal',false);openAuth();toast('Inicia sesión para continuar');return}show('checkoutFields');$('continueCheckout').classList.add('hidden')};
   $('fulfillment').onchange=()=>{const d=$('fulfillment').value==='delivery';show('addressField',d);show('sectorField',d)};
   $('captureCustomerLocation').onclick=captureCustomerLocation;
+  $('openLocationPicker').onclick=openDestinationPicker;
+  $('searchDestination').onclick=searchDestination;
+  $('locationSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchDestination()}});
   $('placeOrder').onclick=placeOrder;$('saveProduct').onclick=saveProduct;$('saveSettings').onclick=saveSettings;$('createDriverBtn').onclick=createDriver;
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.adminTab').forEach(x=>show(x.id,x.id===b.dataset.tab));if(b.dataset.tab==='driversAdmin')loadDrivers();if(b.dataset.tab==='ordersAdmin')loadAdminOrders();if(b.dataset.tab==='catalogAdmin')renderAdminCatalog();});
   db.auth.onAuthStateChange((event,session)=>{
