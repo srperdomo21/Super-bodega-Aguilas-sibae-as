@@ -93,6 +93,21 @@
     .gps-dot{width:8px;height:8px;border-radius:50%;background:#20a35a;box-shadow:0 0 0 4px #20a35a22}
     .order-card{background:#fff;border:1px solid #ececec;border-radius:18px;padding:16px;margin:12px 0;box-shadow:var(--shadow)}
     .adminTab h3{margin-top:0}
+    /* Panel de trabajo exclusivo del repartidor y mapa del cliente */
+    body[data-role="driver"]{background:#f3f4f6}
+    body[data-role="driver"] header{background:#171717;border-bottom:3px solid var(--yellow);color:#fff}
+    body[data-role="driver"] .brand small{color:#d4d4d4}
+    body[data-role="driver"] #accountBtn{display:none}
+    body[data-role="driver"] #driverView{border:0;background:transparent;box-shadow:none;padding:0;margin-top:10px}
+    .driver-hero{background:linear-gradient(135deg,#171717,#303030);color:#fff;border-radius:22px;padding:22px;margin-bottom:16px;box-shadow:0 12px 30px #0002}
+    .driver-hero h2{margin:0 0 7px;font-size:25px}.driver-hero p{margin:0;color:#d4d4d4;font-size:13px;line-height:1.5}
+    .driver-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+    .driver-kpi{background:#fff;border:1px solid #e5e7eb;border-radius:15px;padding:13px}.driver-kpi b{display:block;font-size:19px}.driver-kpi span{font-size:11px;color:#737373}
+    .driver-section-title{font-size:17px;font-weight:900;margin:20px 0 8px}.driver-order{border-left:4px solid var(--yellow);padding:16px}
+    .driver-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.driver-actions select{grid-column:1/-1;width:100%;padding:12px;border:1px solid #ddd;border-radius:11px;background:#fff}.driver-actions button{width:100%}
+    .tracking-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px}.tracking-map{height:320px;border:2px solid #171717}
+    body[data-role="customer"] #myOrders{border:0;box-shadow:none;padding:0;background:transparent}
+    @media(max-width:420px){.tracking-map{height:280px}.driver-hero{padding:18px}.driver-actions{grid-template-columns:1fr}.driver-actions select{grid-column:auto}}
     @media(min-width:650px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.photo{height:180px}}
     @media(min-width:980px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
     @media(max-width:650px){.top{padding:10px 13px}.wrap{padding:14px 13px 110px}.brand{font-size:13px}.brand small{font-size:9px}.logo{width:38px;height:38px}.admin-layout{grid-template-columns:1fr}.admin-menu{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.admin-menu button{font-size:12px;padding:11px 7px}.admin-content>.adminTab{padding:14px}.panel{padding:15px}.photo{height:130px}.info{padding:11px}.info h3{font-size:13px}.price{font-size:17px}}
@@ -175,7 +190,7 @@
     </div></div></div>
   </section>
   <section id="myOrders" class="panel hidden"><div class="row"><div><h2>Mis pedidos</h2><p class="muted">Consulta el estado y sigue tu entrega.</p></div><button class="soft" id="refreshMyOrders">Actualizar</button></div><div id="customerOrders"></div></section>
-  <section id="driverView" class="panel hidden"><div class="row"><div><h2>Panel de repartidor</h2><p class="muted">Tus entregas y ubicación en vivo.</p></div><span class="gps-status">● GPS disponible</span></div><div id="driverOrders"></div></section>
+  <section id="driverView" class="panel hidden"><div class="driver-hero"><div class="row"><div><h2>Centro de entregas</h2><p>Tu jornada de reparto. Revisa el destino, activa tu GPS y actualiza cada entrega.</p></div><span class="gps-status"><i class="gps-dot"></i> GPS listo</span></div></div><div class="driver-kpis"><div class="driver-kpi"><b id="driverActiveCount">0</b><span>Entregas activas</span></div><div class="driver-kpi"><b id="driverGpsState">Inactivo</b><span>Estado de ubicación</span></div></div><div class="driver-section-title">Mis entregas asignadas</div><div id="driverOrders"></div></section>
   <footer>Águilas Cibaeñas · Supermercado</footer>
 </main>
 
@@ -249,11 +264,14 @@
     show('logoutBtn',!!user);
     show('welcomeView',!user);
     show('authPanel',false);
-    show('storeView',!!user);
-    show('cartbar',!!user);
-    show('myOrders',!!user && profile?.role==='customer');
-    show('adminView',profile?.role==='admin');
-    show('driverView',profile?.role==='driver');
+    const role=profile?.role;
+    document.body.dataset.role=role||'guest';
+    show('storeView',!!user && role==='customer');
+    show('cartbar',!!user && role==='customer');
+    show('cartTop',!!user && role==='customer');
+    show('myOrders',!!user && role==='customer');
+    show('adminView',role==='admin');
+    show('driverView',role==='driver');
     if(user){
       if(profile?.role==='customer')loadCustomerOrders();
       if(profile?.role==='admin'){loadAdminOrders();loadSettingsForm()}
@@ -322,39 +340,46 @@
     cart=[];customerCoordinates=null;if($('customerLocationStatus'))$('customerLocationStatus').textContent='Comparte tu ubicación para facilitar la entrega.';renderCart();$('needsChange').checked=false;$('changeFor').value='';$('changeAmountField').style.display='none';show('cartModal',false);show('checkoutFields',false);$('continueCheckout').classList.remove('hidden');
     toast('Pedido #'+String(orderId).slice(0,8)+' recibido');await loadStore();await loadCustomerOrders();
   }
-  async function loadCustomerOrders(){
-    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,assigned_driver_id').eq('customer_id',user.id).order('placed_at',{ascending:false}).limit(20);
+  asyn  async function loadCustomerOrders(){
+    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,assigned_driver_id,address:customer_addresses(latitude,longitude,address_line,sector,recipient_name)').eq('customer_id',user.id).order('placed_at',{ascending:false}).limit(20);
     if(error){$('customerOrders').innerHTML='No se pudieron cargar tus pedidos.';return}
     const driverIds=[...new Set((data||[]).map(o=>o.assigned_driver_id).filter(Boolean))];let driverMap={};
     if(driverIds.length){const {data:ds}=await db.from('profiles').select('id,full_name,phone').in('id',driverIds);(ds||[]).forEach(d=>driverMap[d.id]=d)}
-    const labels={pending:'Recibido',confirmed:'Confirmado',preparing:'Preparando pedido',ready:'Listo para salir',assigned:'Enviado',on_the_way:'En camino',delivered:'Entregado',cancelled:'Cancelado'};
-    $('customerOrders').innerHTML=(data||[]).map(o=>{const d=driverMap[o.assigned_driver_id];return '<article class="order-card"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger en tienda')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Estado: '+(labels[o.status]||escapeHTML(o.status))+'</b></div>'+(d?'<div class="muted">Repartidor: <b>'+escapeHTML(d.full_name)+'</b> · '+escapeHTML(d.phone||'Teléfono no registrado')+'</div>':'')+(o.status==='on_the_way'?'<div class="row"><span class="gps-status"><i class="gps-dot"></i> Seguimiento en vivo</span><span class="muted">Ubicación del repartidor</span></div><div id="customer-map-'+o.id+'" class="map-frame"></div><p class="muted" id="customer-map-status-'+o.id+'">Esperando señal GPS del repartidor…</p>':'')+'</article>'}).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
-    (data||[]).filter(o=>o.status==='on_the_way').forEach(o=>watchCustomerLocation(o.id));
+    const labels={pending:'Recibido',confirmed:'Confirmado',preparing:'Preparando pedido',ready:'Listo para salir',assigned:'Repartidor asignado',on_the_way:'Repartidor en camino',delivered:'Entregado',cancelled:'Cancelado'};
+    $('customerOrders').innerHTML=(data||[]).map(o=>{const d=driverMap[o.assigned_driver_id];const hasDest=o.address?.latitude!=null&&o.address?.longitude!=null;return '<article class="order-card customer-order"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger en tienda')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Estado: '+(labels[o.status]||escapeHTML(o.status))+'</b></div>'+(d?'<div class="muted">Repartidor: <b>'+escapeHTML(d.full_name)+'</b> · '+escapeHTML(d.phone||'Teléfono no registrado')+'</div>':'')+(o.status==='on_the_way'&&o.fulfillment==='delivery'?'<div class="tracking-head"><span class="gps-status"><i class="gps-dot"></i> Seguimiento en vivo</span><span class="muted">Vista satelital</span></div><div id="customer-map-'+o.id+'" class="map-frame tracking-map"></div><p class="muted" id="customer-map-status-'+o.id+'">Esperando señal GPS del repartidor…</p>'+(hasDest?'':'<p class="muted">No hay coordenadas de entrega guardadas para este pedido.</p>'):'')+'</article>'}).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
+    (data||[]).filter(o=>o.status==='on_the_way'&&o.fulfillment==='delivery').forEach(o=>watchCustomerLocation(o.id,o.address));
   }
-  function makeMap(id,lat=STORE_BASE.lat,lng=STORE_BASE.lng){
+  function makeMap(id,lat=STORE_BASE.lat,lng=STORE_BASE.lng,showStore=true){
     if(!window.L)return null;
     const el=$(id);if(!el)return null;
-    if(liveMaps[id]){liveMaps[id].map.remove();delete liveMaps[id]}
+    if(liveMaps[id]){if(liveMaps[id].channel)db.removeChannel(liveMaps[id].channel);liveMaps[id].map.remove();delete liveMaps[id]}
     const map=L.map(id,{scrollWheelZoom:false}).setView([lat,lng],14);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'}).addTo(map);
-    L.marker([STORE_BASE.lat,STORE_BASE.lng]).addTo(map).bindPopup('Punto de salida: '+STORE_BASE.name);
+    if(showStore)L.marker([STORE_BASE.lat,STORE_BASE.lng]).addTo(map).bindPopup('Punto de salida: '+STORE_BASE.name);
     return map;
   }
-  function watchCustomerLocation(orderId){
+  function watchCustomerLocation(orderId,address){
     const mapId='customer-map-'+orderId;if(liveMaps[mapId])return;
-    const map=makeMap(mapId);if(!map)return;
+    const hasDest=address?.latitude!=null&&address?.longitude!=null;
+    const dest=hasDest?[Number(address.latitude),Number(address.longitude)]:null;
+    const map=makeMap(mapId,dest?.[0]??STORE_BASE.lat,dest?.[1]??STORE_BASE.lng,false);if(!map)return;
     const marker=L.marker([STORE_BASE.lat,STORE_BASE.lng]).addTo(map).bindPopup('Repartidor');
-    liveMaps[mapId]={map,marker};
-    db.from('driver_locations').select('latitude,longitude,updated_at').eq('order_id',orderId).maybeSingle().then(({data})=>{if(data)updateCustomerMarker(mapId,data)});
-    const channel=db.channel('customer-gps-'+orderId).on('postgres_changes',{event:'*',schema:'public',table:'driver_locations',filter:'order_id=eq.'+orderId},payload=>updateCustomerMarker(mapId,payload.new)).subscribe();
+    const destinationMarker=dest?L.marker(dest).addTo(map).bindPopup('Tu dirección de entrega'):null;
+    liveMaps[mapId]={map,marker,destinationMarker,hasCentered:false};
+    if(dest)map.fitBounds([[STORE_BASE.lat,STORE_BASE.lng],dest],{padding:[25,25],maxZoom:16});
+    db.from('driver_locations').select('latitude,longitude,updated_at').eq('order_id',orderId).maybeSingle().then(({data,error})=>{if(data)updateCustomerMarker(mapId,data);else if(error&&$('customer-map-status-'+orderId))$('customer-map-status-'+orderId).textContent='No se pudo consultar la ubicación del repartidor.'});
+    const channel=db.channel('customer-gps-'+orderId).on('postgres_changes',{event:'*',schema:'public',table:'driver_locations',filter:'order_id=eq.'+orderId},payload=>{if(payload.new)updateCustomerMarker(mapId,payload.new)}).subscribe();
     liveMaps[mapId].channel=channel;
   }
   function updateCustomerMarker(mapId,loc){
     if(!loc||!Number.isFinite(Number(loc.latitude))||!Number.isFinite(Number(loc.longitude)))return;
     const item=liveMaps[mapId];if(!item)return;
-    const pos=[Number(loc.latitude),Number(loc.longitude)];item.marker.setLatLng(pos);item.map.setView(pos,16);
+    const pos=[Number(loc.latitude),Number(loc.longitude)];
+    if(!item.marker)item.marker=L.marker(pos).addTo(item.map).bindPopup('Repartidor en vivo');else item.marker.setLatLng(pos);
+    if(!item.hasCentered){if(item.destinationMarker)item.map.fitBounds([pos,item.destinationMarker.getLatLng()],{padding:[28,28],maxZoom:17});else item.map.setView(pos,16);item.hasCentered=true}
     const statusId=mapId.replace('customer-map-','customer-map-status-');
-    if($(statusId))$(statusId).textContent='Última actualización: '+new Date(loc.updated_at||Date.now()).toLocaleTimeString('es-DO');
+    const updated=new Date(loc.updated_at||Date.now());
+    if($(statusId))$(statusId).textContent='Ubicación recibida · '+updated.toLocaleTimeString('es-DO')+(Date.now()-updated.getTime()>60000?' · señal antigua':'');
   }
   async function loadDrivers(){
     const {data,error}=await db.functions.invoke('list-drivers',{body:{}});
@@ -406,11 +431,12 @@
   }
   async function loadDriverOrders(){
     const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,delivery_note,address:customer_addresses(latitude,longitude,address_line,sector,recipient_name,phone)').eq('assigned_driver_id',user.id).in('status',['assigned','on_the_way']).order('placed_at',{ascending:false});
-    $('driverOrders').innerHTML=error?'No se pudieron cargar las entregas.':(data||[]).map(o=>'<article class="order-card"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger')+'</div><div class="muted">'+escapeHTML(o.delivery_note||'')+'</div></div><b>'+money(o.total)+'</b></div><div class="row" style="margin-top:12px"><select data-driver-status="'+o.id+'"><option value="assigned">Pedido asignado</option><option value="on_the_way">Iniciar entrega</option><option value="delivered">Entregado</option></select><button class="primary" data-gps-start="'+o.id+'">Compartir GPS</button><button class="soft" data-gps-stop="'+o.id+'">Detener GPS</button></div><div class="notice"><b>Destino:</b> '+escapeHTML([o.address?.address_line,o.address?.sector].filter(Boolean).join(', ')||'Dirección no disponible')+'</div>'+(o.address?.latitude&&o.address?.longitude?'<a class="soft" style="display:block;text-align:center;text-decoration:none;margin:8px 0" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination='+o.address.latitude+','+o.address.longitude+'&travelmode=driving">Abrir ruta al cliente en Google Maps</a>':'<p class="muted">Este pedido no tiene pin GPS. Confirma la dirección con el cliente.</p>')+'<div id="driver-map-'+o.id+'" class="map-frame"></div><p class="muted" id="driver-gps-status-'+o.id+'">GPS detenido. Pulsa Compartir GPS para iniciar.</p></article>').join('')||'<p class="muted">No tienes entregas asignadas.</p>';
-    $('driverOrders').querySelectorAll('[data-driver-status]').forEach(sel=>{const o=data.find(x=>x.id===sel.dataset.driverStatus);sel.value=o.status;sel.onchange=async()=>{const {error}=await db.from('orders').update({status:sel.value}).eq('id',o.id);toast(error?'No se pudo actualizar la entrega':'Estado de entrega actualizado');if(!error)loadDriverOrders()}});
-    $('driverOrders').querySelectorAll('[data-gps-start]').forEach(b=>b.onclick=()=>startDriverGPS(b.dataset.gpsStart));
-    $('driverOrders').querySelectorAll('[data-gps-stop]').forEach(b=>b.onclick=stopDriverGPS);
-    (data||[]).forEach(o=>{const id='driver-map-'+o.id;if(!liveMaps[id]){const map=makeMap(id);if(map){const item={map,marker:null,destinationMarker:null};if(o.address?.latitude!=null&&o.address?.longitude!=null){const p=[Number(o.address.latitude),Number(o.address.longitude)];item.destinationMarker=L.marker(p).addTo(map).bindPopup('Destino: '+escapeHTML(o.address?.recipient_name||'Cliente'));map.fitBounds([[STORE_BASE.lat,STORE_BASE.lng],p],{padding:[25,25],maxZoom:16})}liveMaps[id]=item}}});
+    const orders=data||[];if($('driverActiveCount'))$('driverActiveCount').textContent=String(orders.length);
+    if(error){$('driverOrders').innerHTML='<div class="notice">No se pudieron cargar las entregas: '+escapeHTML(error.message)+'</div>';return}
+    $('driverOrders').innerHTML=orders.map(o=>'<article class="order-card driver-order"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'Entrega a domicilio':'Recoger')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Destino:</b> '+escapeHTML([o.address?.address_line,o.address?.sector].filter(Boolean).join(', ')||'Dirección no disponible')+'<br><span class="muted">'+escapeHTML(o.address?.recipient_name||'')+' · '+escapeHTML(o.address?.phone||'Sin teléfono')+'</span></div><div class="driver-actions"><select data-driver-status="'+o.id+'"><option value="assigned">Pedido asignado</option><option value="on_the_way">Iniciar entrega</option><option value="delivered">Confirmar entrega</option></select><button class="primary" data-gps-start="'+o.id+'">📍 Activar GPS</button><button class="soft" data-gps-stop="'+o.id+'">Detener GPS</button></div>'+(o.address?.latitude!=null&&o.address?.longitude!=null?'<a class="dark" style="display:block;text-align:center;text-decoration:none;margin:10px 0" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination='+o.address.latitude+','+o.address.longitude+'&travelmode=driving">Abrir navegación GPS</a>':'<p class="muted">Este pedido no tiene pin GPS. Confirma la dirección con el cliente.</p>')+'<div id="driver-map-'+o.id+'" class="map-frame"></div><p class="muted" id="driver-gps-status-'+o.id+'">'+(o.status==='on_the_way'?'Entrega en camino. Activa GPS para compartir tu ubicación.':'GPS detenido. Pulsa Activar GPS al comenzar la entrega.')+'</p></article>').join('')||'<div class="panel"><b>No tienes entregas activas.</b><p class="muted">Cuando la administración te asigne un pedido, aparecerá aquí.</p></div>';
+    $('driverOrders').querySelectorAll('[data-driver-status]').forEach(sel=>{const o=orders.find(x=>x.id===sel.dataset.driverStatus);sel.value=o.status;sel.onchange=async()=>{const next=sel.value;const {error}=await db.from('orders').update({status:next}).eq('id',o.id);if(error){toast('No se pudo actualizar: '+error.message);sel.value=o.status;return}if(next==='on_the_way')toast('Entrega iniciada. Activa GPS para compartir tu ubicación.');else if(next==='delivered'){stopDriverGPS();toast('Entrega marcada como completada')}await loadDriverOrders()}});
+    $('driverOrders').querySelectorAll('[data-gps-start]').forEach(b=>b.onclick=()=>startDriverGPS(b.dataset.gpsStart));$('driverOrders').querySelectorAll('[data-gps-stop]').forEach(b=>b.onclick=stopDriverGPS);
+    orders.forEach(o=>{const id='driver-map-'+o.id;if(!liveMaps[id]){const map=makeMap(id);if(map){const item={map,marker:null,destinationMarker:null};if(o.address?.latitude!=null&&o.address?.longitude!=null){const p=[Number(o.address.latitude),Number(o.address.longitude)];item.destinationMarker=L.marker(p).addTo(map).bindPopup('Destino: '+escapeHTML(o.address?.recipient_name||'Cliente'));map.fitBounds([[STORE_BASE.lat,STORE_BASE.lng],p],{padding:[25,25],maxZoom:16})}liveMaps[id]=item}}});
   }
   function startDriverGPS(orderId){
     if(!navigator.geolocation){toast('Este navegador no permite GPS');return}
@@ -421,7 +447,8 @@
       const payload={order_id:orderId,driver_id:user.id,latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,updated_at:new Date().toISOString()};
       const {error}=await db.from('driver_locations').upsert(payload,{onConflict:'order_id'});
       if(error){if(status)status.textContent='No se pudo compartir GPS: '+error.message;return}
-      if(status)status.textContent='Ubicación compartida · precisión aproximada '+Math.round(pos.coords.accuracy)+' m · '+new Date().toLocaleTimeString('es-DO');
+      if(status)status.textContent='GPS activo · precisión '+Math.round(pos.coords.accuracy)+' m · '+new Date().toLocaleTimeString('es-DO');
+      if($('driverGpsState'))$('driverGpsState').textContent='Compartiendo';
       const mapId='driver-map-'+orderId,item=liveMaps[mapId];
       if(item){const p=[payload.latitude,payload.longitude];if(!item.marker)item.marker=L.marker(p).addTo(item.map).bindPopup('Tu ubicación');else item.marker.setLatLng(p);const bounds=[[STORE_BASE.lat,STORE_BASE.lng],p];if(item.destinationMarker)bounds.push(item.destinationMarker.getLatLng());item.map.fitBounds(bounds,{padding:[25,25],maxZoom:16})}
     },err=>{if(status)status.textContent='Error GPS: '+err.message;toast('No se pudo obtener tu ubicación')},{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
@@ -430,7 +457,8 @@
   function stopDriverGPS(){
     if(gpsWatchId!==null)navigator.geolocation.clearWatch(gpsWatchId);
     gpsWatchId=null;gpsOrderId=null;
-    document.querySelectorAll('[id^="driver-gps-status-"]').forEach(el=>{if(el.textContent.includes('Ubicación compartida'))el.textContent='GPS detenido.'});
+    if($('driverGpsState'))$('driverGpsState').textContent='Inactivo';
+    document.querySelectorAll('[id^="driver-gps-status-"]').forEach(el=>{if(el.textContent.includes('GPS activo'))el.textContent='GPS detenido.'});
   }
   async function loadSettingsForm(){
     if(!storeSettings)await loadStore();$('storePhone').value=storeSettings?.contact_whatsapp||storeSettings?.contact_phone||'';$('deliveryFee').value=storeSettings?.delivery_fee||0;$('minimumOrder').value=storeSettings?.minimum_order||0;
