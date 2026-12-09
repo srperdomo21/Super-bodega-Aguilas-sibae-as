@@ -199,7 +199,8 @@
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let user = null, profile = null, categories = [], products = [], cart = [];
   let selectedCategory = 'all', signupMode = false, storeSettings = null, drivers = [];
-  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={}, customerCoordinates=null;\n  const STORE_BASE={lat:19.22832,lng:-70.33196,name:'Bomba de Cenoví'};
+  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={}, customerCoordinates=null;
+  const STORE_BASE={lat:19.22832,lng:-70.33196,name:'Bomba de Cenoví'};
   const $ = id => document.getElementById(id);
   const money = n => 'RD$ ' + Number(n || 0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2});
   const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
