@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#facc15">
   <title>Águilas Cibaeñas | Supermercado</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     :root{--yellow:#facc15;--yellow-dark:#eab308;--ink:#171717;--muted:#737373;--line:#e5e5e5;--bg:#fafafa;--white:#fff}
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
@@ -51,6 +51,52 @@
     .notice{padding:12px;border-radius:12px;background:#fef9c3;font-size:13px;margin:10px 0}
     footer{text-align:center;color:var(--muted);font-size:12px;padding:30px 0}
     @media(min-width:650px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.photo{height:170px}.modal{align-items:center}.sheet{border-radius:22px}}
+  
+    /* Diseño profesional */
+    :root{--yellow:#ffd21f;--yellow-dark:#edb900;--ink:#171717;--muted:#737373;--line:#e8e8e8;--bg:#f6f7f9;--white:#fff;--green:#16834a;--shadow:0 8px 28px #1111110b}
+    body{background:var(--bg);letter-spacing:-.01em}
+    header{box-shadow:0 3px 16px #11111108}
+    .top{max-width:1240px;padding:12px 20px}
+    .wrap{max-width:1240px;padding:22px 20px 110px}
+    .brand{letter-spacing:.015em}.logo{box-shadow:0 5px 14px #facc1540}
+    button{transition:transform .16s ease,box-shadow .16s ease,background .16s ease}
+    button:active{transform:scale(.98)}button:disabled{opacity:.5;cursor:not-allowed}
+    .primary{background:linear-gradient(135deg,#ffdc48,#facc15);box-shadow:0 4px 12px #eab30830}
+    .primary:hover{background:#facc15;box-shadow:0 6px 16px #eab30840}
+    .dark{background:#181818}.soft{background:#f3f4f6}
+    .hero,.panel,.card{box-shadow:var(--shadow)}
+    .panel{border:1px solid #ececec;border-radius:20px;padding:20px}
+    .search{height:52px;border:1px solid #e4e4e7;box-shadow:0 3px 12px #11111105}
+    .chips{gap:9px;padding:5px 1px 16px;scrollbar-width:thin}
+    .chip{border:1px solid #e5e7eb;background:#fff;padding:10px 16px;font-size:13px;font-weight:750;box-shadow:0 2px 7px #11111105}
+    .chip.active{background:#171717;border-color:#171717;color:#fff;box-shadow:0 5px 12px #17171720}
+    .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    .card{border:1px solid #ececec;border-radius:19px;transition:transform .18s ease,box-shadow .18s ease}
+    .card:hover{transform:translateY(-2px);box-shadow:0 12px 28px #11111110}
+    .photo{height:145px;background:linear-gradient(145deg,#f7f7f7,#eeeeee);color:#b0b0b0}
+    .info{padding:14px}.info h3{font-size:14px;line-height:1.35;min-height:38px}
+    .price{font-size:19px;color:#151515}
+    .card .row{align-items:center}.card .row button{padding:9px 12px;border-radius:10px}
+    .field input,.field select,.field textarea{border-color:#dedede;min-height:46px}
+    .admin-layout{grid-template-columns:220px minmax(0,1fr);gap:20px}
+    .admin-menu{background:#fafafa;border:1px solid #eee;border-radius:17px;padding:10px;top:82px}
+    .admin-menu button{background:transparent;text-align:left;padding:13px 14px;border-radius:12px;font-size:13px}
+    .admin-menu button.active{background:var(--yellow);box-shadow:0 4px 10px #eab30825}
+    .admin-content>.adminTab{background:#fff;border:1px solid #eee;border-radius:17px;padding:18px}
+    .notice{background:#fff8d8;border:1px solid #f5e6a4;border-radius:13px;line-height:1.5}
+    .itemline{align-items:center}
+    .cartbar{background:#171717f5;backdrop-filter:blur(12px);padding-top:13px}
+    .cartbar button{border-radius:15px;min-height:52px}
+    .welcome-hero{padding:34px 28px}
+    .map-frame{height:280px;width:100%;border-radius:16px;overflow:hidden;background:#e5e7eb;border:1px solid #e5e7eb;margin-top:12px}
+    .gps-status{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:#16834a;background:#eaf8ef;border-radius:99px;padding:7px 10px}
+    .gps-dot{width:8px;height:8px;border-radius:50%;background:#20a35a;box-shadow:0 0 0 4px #20a35a22}
+    .order-card{background:#fff;border:1px solid #ececec;border-radius:18px;padding:16px;margin:12px 0;box-shadow:var(--shadow)}
+    .adminTab h3{margin-top:0}
+    @media(min-width:650px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.photo{height:180px}}
+    @media(min-width:980px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @media(max-width:650px){.top{padding:10px 13px}.wrap{padding:14px 13px 110px}.brand{font-size:13px}.brand small{font-size:9px}.logo{width:38px;height:38px}.admin-layout{grid-template-columns:1fr}.admin-menu{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.admin-menu button{font-size:12px;padding:11px 7px}.admin-content>.adminTab{padding:14px}.panel{padding:15px}.photo{height:130px}.info{padding:11px}.info h3{font-size:13px}.price{font-size:17px}}
+
   </style>
 </head>
 <body>
@@ -122,8 +168,8 @@
       <button class="primary" id="saveSettings">Guardar configuración</button>
     </div></div></div>
   </section>
-  <section id="myOrders" class="panel hidden"><h2>Mis pedidos</h2><div id="customerOrders"></div></section>
-  <section id="driverView" class="panel hidden"><div class="row"><h2>Panel de repartidor</h2><span class="muted">Entregas asignadas</span></div><div id="driverOrders"></div></section>
+  <section id="myOrders" class="panel hidden"><div class="row"><div><h2>Mis pedidos</h2><p class="muted">Consulta el estado y sigue tu entrega.</p></div><button class="soft" id="refreshMyOrders">Actualizar</button></div><div id="customerOrders"></div></section>
+  <section id="driverView" class="panel hidden"><div class="row"><div><h2>Panel de repartidor</h2><p class="muted">Tus entregas y ubicación en vivo.</p></div><span class="gps-status">● GPS disponible</span></div><div id="driverOrders"></div></section>
   <footer>Águilas Cibaeñas · Supermercado</footer>
 </main>
 
@@ -152,7 +198,7 @@
   const SUPABASE_KEY = 'sb_publishable_L86bkjf8SNWYEPtVeQfYdg_wOoSLRwE';
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let user = null, profile = null, categories = [], products = [], cart = [];
-  let selectedCategory = 'all', signupMode = false, storeSettings = null, drivers = [];
+  let selectedCategory = 'all', signupMode = false, storeSettings = null, drivers = [];\n  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={};
   const $ = id => document.getElementById(id);
   const money = n => 'RD$ ' + Number(n || 0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2});
   const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -247,11 +293,35 @@
   async function loadCustomerOrders(){
     const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,assigned_driver_id').eq('customer_id',user.id).order('placed_at',{ascending:false}).limit(20);
     if(error){$('customerOrders').innerHTML='No se pudieron cargar tus pedidos.';return}
-    const driverIds=[...new Set((data||[]).map(o=>o.assigned_driver_id).filter(Boolean))];
-    let driverMap={};
+    const driverIds=[...new Set((data||[]).map(o=>o.assigned_driver_id).filter(Boolean))];let driverMap={};
     if(driverIds.length){const {data:ds}=await db.from('profiles').select('id,full_name,phone').in('id',driverIds);(ds||[]).forEach(d=>driverMap[d.id]=d)}
     const labels={pending:'Recibido',confirmed:'Confirmado',preparing:'Preparando pedido',ready:'Listo para salir',assigned:'Enviado',on_the_way:'En camino',delivered:'Entregado',cancelled:'Cancelado'};
-    $('customerOrders').innerHTML=(data||[]).map(o=>{const d=driverMap[o.assigned_driver_id];return '<div class="panel"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Estado: '+(labels[o.status]||escapeHTML(o.status))+'</b></div>'+(d?'<div class="muted">Repartidor: <b>'+escapeHTML(d.full_name)+'</b> · '+escapeHTML(d.phone||'Teléfono no registrado')+'</div>':'')+(o.status==='on_the_way'?'<div class="notice">Tu pedido está en camino. El seguimiento GPS se mostrará cuando esté configurado el mapa y el repartidor comparta su ubicación.</div>':'')+'</div>'}).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
+    $('customerOrders').innerHTML=(data||[]).map(o=>{const d=driverMap[o.assigned_driver_id];return '<article class="order-card"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger en tienda')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Estado: '+(labels[o.status]||escapeHTML(o.status))+'</b></div>'+(d?'<div class="muted">Repartidor: <b>'+escapeHTML(d.full_name)+'</b> · '+escapeHTML(d.phone||'Teléfono no registrado')+'</div>':'')+(o.status==='on_the_way'?'<div class="row"><span class="gps-status"><i class="gps-dot"></i> Seguimiento en vivo</span><span class="muted">Ubicación del repartidor</span></div><div id="customer-map-'+o.id+'" class="map-frame"></div><p class="muted" id="customer-map-status-'+o.id+'">Esperando señal GPS del repartidor…</p>':'')+'</article>'}).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
+    (data||[]).filter(o=>o.status==='on_the_way').forEach(o=>watchCustomerLocation(o.id));
+  }
+  function makeMap(id,lat=19.3,lng=-70.25){
+    if(!window.L)return null;
+    const el=$(id);if(!el)return null;
+    if(liveMaps[id]){liveMaps[id].map.remove();delete liveMaps[id]}
+    const map=L.map(id,{scrollWheelZoom:false}).setView([lat,lng],14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+    return map;
+  }
+  function watchCustomerLocation(orderId){
+    const mapId='customer-map-'+orderId;if(liveMaps[mapId])return;
+    const map=makeMap(mapId);if(!map)return;
+    const marker=L.marker([19.3,-70.25]).addTo(map).bindPopup('Repartidor');
+    liveMaps[mapId]={map,marker};
+    db.from('driver_locations').select('latitude,longitude,updated_at').eq('order_id',orderId).maybeSingle().then(({data})=>{if(data)updateCustomerMarker(mapId,data)});
+    const channel=db.channel('customer-gps-'+orderId).on('postgres_changes',{event:'*',schema:'public',table:'driver_locations',filter:'order_id=eq.'+orderId},payload=>updateCustomerMarker(mapId,payload.new)).subscribe();
+    liveMaps[mapId].channel=channel;
+  }
+  function updateCustomerMarker(mapId,loc){
+    if(!loc||!Number.isFinite(Number(loc.latitude))||!Number.isFinite(Number(loc.longitude)))return;
+    const item=liveMaps[mapId];if(!item)return;
+    const pos=[Number(loc.latitude),Number(loc.longitude)];item.marker.setLatLng(pos);item.map.setView(pos,16);
+    const statusId=mapId.replace('customer-map-','customer-map-status-');
+    if($(statusId))$(statusId).textContent='Última actualización: '+new Date(loc.updated_at||Date.now()).toLocaleTimeString('es-DO');
   }
   async function loadDrivers(){
     const {data,error}=await db.from('profiles').select('id,full_name,phone').eq('role','driver').order('full_name');
@@ -290,8 +360,31 @@
   }
   async function loadDriverOrders(){
     const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,delivery_note').eq('assigned_driver_id',user.id).in('status',['assigned','on_the_way']).order('placed_at',{ascending:false});
-    $('driverOrders').innerHTML=error?'No se pudieron cargar las entregas.':(data||[]).map(o=>`<div class="itemline"><div><b>Pedido #${o.order_number}</b><div class="muted">${new Date(o.placed_at).toLocaleString('es-DO')} · ${o.fulfillment==='delivery'?'A domicilio':'Recoger'}</div><div class="muted">${escapeHTML(o.delivery_note||'')}</div></div><div><b>${money(o.total)}</b><select data-driver-status="${o.id}"><option value="assigned">Asignado</option><option value="on_the_way">En camino</option><option value="delivered">Entregado</option></select></div></div>`).join('')||'<p class="muted">No tienes entregas asignadas.</p>';
+    $('driverOrders').innerHTML=error?'No se pudieron cargar las entregas.':(data||[]).map(o=>'<article class="order-card"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger')+'</div><div class="muted">'+escapeHTML(o.delivery_note||'')+'</div></div><b>'+money(o.total)+'</b></div><div class="row" style="margin-top:12px"><select data-driver-status="'+o.id+'"><option value="assigned">Pedido asignado</option><option value="on_the_way">Iniciar entrega</option><option value="delivered">Entregado</option></select><button class="primary" data-gps-start="'+o.id+'">Compartir GPS</button><button class="soft" data-gps-stop="'+o.id+'">Detener GPS</button></div><div id="driver-map-'+o.id+'" class="map-frame"></div><p class="muted" id="driver-gps-status-'+o.id+'">GPS detenido. Pulsa Compartir GPS para iniciar.</p></article>').join('')||'<p class="muted">No tienes entregas asignadas.</p>';
     $('driverOrders').querySelectorAll('[data-driver-status]').forEach(sel=>{const o=data.find(x=>x.id===sel.dataset.driverStatus);sel.value=o.status;sel.onchange=async()=>{const {error}=await db.from('orders').update({status:sel.value}).eq('id',o.id);toast(error?'No se pudo actualizar la entrega':'Estado de entrega actualizado');if(!error)loadDriverOrders()}});
+    $('driverOrders').querySelectorAll('[data-gps-start]').forEach(b=>b.onclick=()=>startDriverGPS(b.dataset.gpsStart));
+    $('driverOrders').querySelectorAll('[data-gps-stop]').forEach(b=>b.onclick=stopDriverGPS);
+    (data||[]).forEach(o=>{const id='driver-map-'+o.id;if(!liveMaps[id]){const map=makeMap(id);if(map)liveMaps[id]={map,marker:null}}});
+  }
+  function startDriverGPS(orderId){
+    if(!navigator.geolocation){toast('Este navegador no permite GPS');return}
+    if(!window.isSecureContext){toast('Abre la aplicación mediante HTTPS para usar GPS');return}
+    stopDriverGPS();gpsOrderId=orderId;
+    const status=$('driver-gps-status-'+orderId);if(status)status.textContent='Solicitando permiso de ubicación…';
+    gpsWatchId=navigator.geolocation.watchPosition(async pos=>{
+      const payload={order_id:orderId,driver_id:user.id,latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,updated_at:new Date().toISOString()};
+      const {error}=await db.from('driver_locations').upsert(payload,{onConflict:'order_id'});
+      if(error){if(status)status.textContent='No se pudo compartir GPS: '+error.message;return}
+      if(status)status.textContent='Ubicación compartida · precisión aproximada '+Math.round(pos.coords.accuracy)+' m · '+new Date().toLocaleTimeString('es-DO');
+      const mapId='driver-map-'+orderId,item=liveMaps[mapId];
+      if(item){const p=[payload.latitude,payload.longitude];if(!item.marker)item.marker=L.marker(p).addTo(item.map).bindPopup('Tu ubicación');else item.marker.setLatLng(p);item.map.setView(p,16)}
+    },err=>{if(status)status.textContent='Error GPS: '+err.message;toast('No se pudo obtener tu ubicación')},{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+    toast('Compartiendo ubicación mientras la aplicación esté activa');
+  }
+  function stopDriverGPS(){
+    if(gpsWatchId!==null)navigator.geolocation.clearWatch(gpsWatchId);
+    gpsWatchId=null;gpsOrderId=null;
+    document.querySelectorAll('[id^="driver-gps-status-"]').forEach(el=>{if(el.textContent.includes('Ubicación compartida'))el.textContent='GPS detenido.'});
   }
   async function loadSettingsForm(){
     if(!storeSettings)await loadStore();$('storePhone').value=storeSettings?.contact_whatsapp||storeSettings?.contact_phone||'';$('deliveryFee').value=storeSettings?.delivery_fee||0;$('minimumOrder').value=storeSettings?.minimum_order||0;
@@ -320,14 +413,14 @@
   $('welcomeLogin').onclick=()=>{signupMode=false;$('authTitle').textContent='Iniciar sesión';$('authSubmit').textContent='Entrar';$('toggleAuth').textContent='Crear cuenta';$('authName').parentElement.classList.add('hidden');openAuth()};
   $('welcomeSignup').onclick=()=>{signupMode=true;$('authTitle').textContent='Crear cuenta';$('authSubmit').textContent='Registrarme';$('toggleAuth').textContent='Ya tengo cuenta';$('authName').parentElement.classList.remove('hidden');openAuth()};
   $('accountBtn').onclick=()=>user? (show('myOrders'),$('myOrders').scrollIntoView({behavior:'smooth'})):openAuth();
-  $('refreshDriversBtn').onclick=loadDrivers;
+  $('refreshDriversBtn').onclick=loadDrivers;\n  if($('refreshMyOrders'))$('refreshMyOrders').onclick=loadCustomerOrders;
   $('logoutBtn').onclick=async()=>{
     if(!user)return;
     $('logoutBtn').disabled=true;$('logoutBtn').textContent='Saliendo...';
     const {error}=await db.auth.signOut({scope:'local'});
     $('logoutBtn').disabled=false;$('logoutBtn').textContent='Cerrar sesión';
     if(error){toast('No se pudo cerrar sesión: '+error.message);return}
-    user=null;profile=null;cart=[];renderCart();
+    stopDriverGPS();user=null;profile=null;cart=[];renderCart();
     show('adminView',false);show('driverView',false);show('myOrders',false);
     signupMode=false;$('authTitle').textContent='Iniciar sesión';$('authSubmit').textContent='Entrar';$('toggleAuth').textContent='Crear cuenta';$('authName').parentElement.classList.add('hidden');
     $('authMessage').textContent='Sesión cerrada. Ingresa tus datos para volver a entrar.';
@@ -343,7 +436,7 @@
   $('fulfillment').onchange=()=>{const d=$('fulfillment').value==='delivery';show('addressField',d);show('sectorField',d)};
   $('placeOrder').onclick=placeOrder;$('saveProduct').onclick=saveProduct;$('saveSettings').onclick=saveSettings;$('createDriverBtn').onclick=createDriver;
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.adminTab').forEach(x=>show(x.id,x.id===b.dataset.tab));if(b.dataset.tab==='driversAdmin')loadDrivers();if(b.dataset.tab==='ordersAdmin')loadAdminOrders();});
-  db.auth.onAuthStateChange(()=>setTimeout(loadProfile,0));
+  db.auth.onAuthStateChange(()=>setTimeout(loadProfile,0));\n  window.addEventListener('pagehide',stopDriverGPS);
   loadStore().then(loadProfile);
 })();
 </script>
