@@ -363,7 +363,7 @@
     const hasDest=address?.latitude!=null&&address?.longitude!=null;
     const dest=hasDest?[Number(address.latitude),Number(address.longitude)]:null;
     const map=makeMap(mapId,dest?.[0]??STORE_BASE.lat,dest?.[1]??STORE_BASE.lng,false);if(!map)return;
-    const marker=L.marker([STORE_BASE.lat,STORE_BASE.lng]).addTo(map).bindPopup('Repartidor');
+    const marker=null;
     const destinationMarker=dest?L.marker(dest).addTo(map).bindPopup('Tu dirección de entrega'):null;
     liveMaps[mapId]={map,marker,destinationMarker,hasCentered:false};
     if(dest)map.fitBounds([[STORE_BASE.lat,STORE_BASE.lng],dest],{padding:[25,25],maxZoom:16});
