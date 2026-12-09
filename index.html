@@ -360,7 +360,20 @@
     const {data,error}=await db.from('profiles').select('id,full_name,phone').eq('role','driver').order('full_name');
     if(error){$('driversList').textContent='No se pudieron cargar los repartidores: '+error.message;return}
     drivers=data||[];
-    $('driversList').innerHTML=drivers.length?drivers.map(d=>'<div class="itemline"><div><b>'+escapeHTML(d.full_name||'Sin nombre')+'</b><div class="muted">'+escapeHTML(d.phone||'Sin teléfono')+'</div></div><span class="muted">Registrado</span></div>').join(''):'<p class="muted">Todavía no hay repartidores registrados.</p>';
+    $('driversList').innerHTML=drivers.length?drivers.map(d=>'<div class="panel"><div class="row"><div><b>'+escapeHTML(d.full_name||'Sin nombre')+'</b><div class="muted">'+escapeHTML(d.email||'')+' · '+escapeHTML(d.phone||'Sin teléfono')+'</div></div><button class="soft" type="button" data-edit-driver="'+d.id+'">Editar</button></div><div id="driver-edit-'+d.id+'" class="hidden"><div class="field"><label>Nombre completo</label><input id="edit-name-'+d.id+'" value="'+escapeHTML(d.full_name||'')+'"></div><div class="field"><label>Correo electrónico</label><input id="edit-email-'+d.id+'" type="email" value="'+escapeHTML(d.email||'')+'"></div><div class="field"><label>Teléfono</label><input id="edit-phone-'+d.id+'" value="'+escapeHTML(d.phone||'')+'"></div><div class="field"><label>Nueva contraseña (déjala vacía para no cambiarla)</label><input id="edit-password-'+d.id+'" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres"></div><div class="row"><button class="primary" type="button" data-save-driver="'+d.id+'">Guardar cambios</button><button class="soft" type="button" data-cancel-driver="'+d.id+'">Cancelar</button></div></div></div>').join(''):'<p class="muted">Todavía no hay repartidores registrados.</p>';
+    $('driversList').querySelectorAll('[data-edit-driver]').forEach(b=>b.onclick=()=>show('driver-edit-'+b.dataset.editDriver));
+    $('driversList').querySelectorAll('[data-cancel-driver]').forEach(b=>b.onclick=()=>show('driver-edit-'+b.dataset.cancelDriver,false));
+    $('driversList').querySelectorAll('[data-save-driver]').forEach(b=>b.onclick=()=>saveDriverChanges(b.dataset.saveDriver));
+  }
+  async function saveDriverChanges(id){
+    const full_name=$('edit-name-'+id).value.trim(),email=$('edit-email-'+id).value.trim(),phone=$('edit-phone-'+id).value.trim(),password=$('edit-password-'+id).value;
+    if(full_name.length<3||!email||phone.length<7){toast('Revisa nombre, correo y teléfono');return}
+    if(password&&password.length<8){toast('La contraseña debe tener al menos 8 caracteres');return}
+    const btn=$('driversList').querySelector('[data-save-driver="'+id+'"]');btn.disabled=true;btn.textContent='Guardando...';
+    const {data,error}=await db.functions.invoke('update-driver',{body:{id,full_name,email,phone,password}});
+    btn.disabled=false;btn.textContent='Guardar cambios';
+    if(error||!data?.ok){const msg=data?.error||error?.message||'No se pudieron guardar los cambios';toast(msg);return}
+    toast(data.message||'Repartidor actualizado');await loadDrivers();
   }
   async function sendOrderToDriver(orderId){
     const sel=$('adminOrders').querySelector('[data-assign="'+orderId+'"]');
