@@ -369,6 +369,13 @@
     const driverIds=[...new Set((data||[]).map(o=>o.assigned_driver_id).filter(Boolean))];let driverMap={};
     if(driverIds.length){const {data:ds}=await db.from('profiles').select('id,full_name,phone').in('id',driverIds);(ds||[]).forEach(d=>driverMap[d.id]=d)}
     const labels={pending:'Recibido',confirmed:'Confirmado',preparing:'Preparando pedido',ready:'Listo para salir',assigned:'Repartidor asignado',on_the_way:'Repartidor en camino',delivered:'Entregado',cancelled:'Cancelado'};
+    // El panel reemplaza su HTML al actualizarse: desmontar instancias Leaflet antiguas.
+    Object.keys(liveMaps).filter(id=>id.startsWith('customer-map-')).forEach(id=>{
+      const item=liveMaps[id];
+      if(item?.channel)db.removeChannel(item.channel);
+      if(item?.map){try{item.map.remove()}catch(e){}}
+      delete liveMaps[id];
+    });
     $('customerOrders').innerHTML=(data||[]).map(o=>{const d=driverMap[o.assigned_driver_id];const hasDest=o.address?.latitude!=null&&o.address?.longitude!=null;return '<article class="order-card customer-order"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger en tienda')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Estado: '+(labels[o.status]||escapeHTML(o.status))+'</b></div>'+(d?'<div class="muted">Repartidor: <b>'+escapeHTML(d.full_name)+'</b> · '+escapeHTML(d.phone||'Teléfono no registrado')+'</div>':'')+(o.status==='on_the_way'&&o.fulfillment==='delivery'?'<div class="tracking-head"><span class="gps-status"><i class="gps-dot"></i> Seguimiento en vivo</span><span class="muted">Vista satelital</span></div><div id="customer-map-'+o.id+'" class="map-frame tracking-map"></div><p class="muted" id="customer-map-status-'+o.id+'">Esperando señal GPS del repartidor…</p>'+(hasDest?'':'<p class="muted">No hay coordenadas de entrega guardadas para este pedido.</p>'):'')+'</article>'}).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
     (data||[]).filter(o=>o.status==='on_the_way'&&o.fulfillment==='delivery').forEach(o=>watchCustomerLocation(o.id,o.address));
   }
