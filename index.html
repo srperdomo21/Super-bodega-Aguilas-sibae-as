@@ -304,7 +304,8 @@
     const el=$(id);if(!el)return null;
     if(liveMaps[id]){liveMaps[id].map.remove();delete liveMaps[id]}
     const map=L.map(id,{scrollWheelZoom:false}).setView([lat,lng],14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'}).addTo(map);
+    L.marker([STORE_BASE.lat,STORE_BASE.lng]).addTo(map).bindPopup('Punto de salida: '+STORE_BASE.name);
     return map;
   }
   function watchCustomerLocation(orderId){
