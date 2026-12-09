@@ -137,7 +137,7 @@
     <div class="field" id="addressField"><label>Dirección completa</label><input id="addressLine" placeholder="Calle, número, sector"></div>
     <div class="field" id="sectorField"><label>Sector / barrio</label><input id="sector" placeholder="Sector"></div>
     <div class="field"><label>Teléfono de contacto</label><input id="phone" type="tel" placeholder="809..."></div>
-    <div class="field"><label>Método de pago</label><select id="paymentMethod"><option value="cash">Efectivo al recibir</option><option value="bank_transfer">Transferencia bancaria</option></select></div>
+    <div class="field"><label>Método de pago</label><select id="paymentMethod"><option value="cash">Efectivo al recibir</option><option value="bank_transfer">Transferencia bancaria</option></select></div><div id="changeFields" class="panel"><label style="display:flex;gap:8px;align-items:center"><input id="needsChange" type="checkbox" style="width:auto"> Necesito devuelta (cambio)</label><div class="field" id="changeAmountField" style="display:none"><label>¿Con cuánto vas a pagar? (RD$)</label><input id="changeFor" type="number" min="0" step="0.01" placeholder="Ej. 2000"></div></div>
     <div class="field"><label>Nota para el pedido</label><textarea id="orderNote" rows="2" placeholder="Indicaciones opcionales"></textarea></div>
     <div class="notice">El pedido se confirma cuando el supermercado lo revise. Los precios finales se validan en el servidor.</div>
     <button class="primary" id="placeOrder" style="width:100%">Confirmar pedido</button>
@@ -221,10 +221,14 @@
       show('authPanel',false);await loadProfile();toast('Sesión iniciada');
     }
   }
+  $('paymentMethod').addEventListener('change',()=>{show('changeFields',$('paymentMethod').value==='cash');if($('paymentMethod').value!=='cash')$('needsChange').checked=false});
+  $('needsChange').addEventListener('change',()=>{$('changeAmountField').style.display=$('needsChange').checked?'block':'none'});
   async function placeOrder(){
     if(!user){show('cartModal',false);openAuth();toast('Inicia sesión para pedir');return}
     if(!cart.length){toast('El carrito está vacío');return}
     const fulfillment=$('fulfillment').value,method=$('paymentMethod').value;
+    const needsChange=method==='cash'&&$('needsChange').checked,changeFor=needsChange?Number($('changeFor').value):0;
+    if(needsChange&&(!changeFor||changeFor<=0)){toast('Indica con cuánto vas a pagar para calcular la devuelta');return}
     let addressId=null;
     if(fulfillment==='delivery'){
       const line=$('addressLine').value.trim(),sector=$('sector').value.trim(),phone=$('phone').value.trim();
@@ -234,10 +238,10 @@
     }
     const items=cart.map(x=>({product_id:x.id,quantity:x.qty}));
     $('placeOrder').disabled=true;$('placeOrder').textContent='Enviando...';
-    const {data:orderId,error}=await db.rpc('checkout_order',{p_items:items,p_fulfillment:fulfillment,p_address_id:addressId,p_payment_method:method,p_customer_note:$('orderNote').value.trim(),p_delivery_note:null});
+    const {data:orderId,error}=await db.rpc('checkout_order',{p_items:items,p_fulfillment:fulfillment,p_address_id:addressId,p_payment_method:method,p_customer_note:$('orderNote').value.trim(),p_delivery_note:needsChange?'NECESITA DEvUELTA: Sí. Pagará con RD$ '+changeFor.toFixed(2)+'. Devuelta estimada: RD$ '+Math.max(0,changeFor-Number(document.getElementById('cartGrandTotal').textContent.replace(/[^0-9.]/g,''))).toFixed(2):'Necesita devuelta: No.'});
     $('placeOrder').disabled=false;$('placeOrder').textContent='Confirmar pedido';
     if(error){toast('No se pudo completar: '+error.message);return}
-    cart=[];renderCart();show('cartModal',false);show('checkoutFields',false);$('continueCheckout').classList.remove('hidden');
+    cart=[];renderCart();$('needsChange').checked=false;$('changeFor').value='';$('changeAmountField').style.display='none';show('cartModal',false);show('checkoutFields',false);$('continueCheckout').classList.remove('hidden');
     toast('Pedido #'+String(orderId).slice(0,8)+' recibido');await loadStore();await loadCustomerOrders();
   }
   async function loadCustomerOrders(){
@@ -266,10 +270,23 @@
   }
   async function loadAdminOrders(){
     await loadDrivers();
-    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,customer_id,assigned_driver_id,fulfillment').order('placed_at',{ascending:false}).limit(50);
+    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,customer_id,assigned_driver_id,fulfillment,delivery_note,address:customer_addresses(phone,recipient_name)').order('placed_at',{ascending:false}).limit(50);
     $('adminOrders').innerHTML=error?'Error cargando pedidos: '+escapeHTML(error.message):(data||[]).map(o=>'<div class="panel"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger en tienda')+'</div></div><b>'+money(o.total)+'</b></div><div class="field"><label>Estado del pedido</label><select data-status="'+o.id+'"><option value="pending">Pendiente</option><option value="confirmed">Confirmado</option><option value="preparing">Preparando</option><option value="ready">Listo</option><option value="cancelled">Cancelado</option><option value="assigned">Enviado</option><option value="on_the_way">En camino</option><option value="delivered">Entregado</option></select></div><div class="field"><label>Nombre y teléfono del repartidor</label><select data-assign="'+o.id+'"><option value="">Selecciona repartidor</option>'+drivers.map(d=>'<option value="'+d.id+'" '+(o.assigned_driver_id===d.id?'selected':'')+'>'+escapeHTML(d.full_name)+' · '+escapeHTML(d.phone||'sin teléfono')+'</option>').join('')+'</select></div><button class="primary" data-send="'+o.id+'" '+(!drivers.length?'disabled':'')+'>Enviar pedido al cliente</button></div>').join('')||'<p>No hay pedidos todavía.</p>';
     $('adminOrders').querySelectorAll('[data-status]').forEach(s=>{const o=data.find(x=>x.id===s.dataset.status);s.value=o.status;s.onchange=async()=>{const {error}=await db.from('orders').update({status:s.value}).eq('id',o.id);toast(error?'No se pudo actualizar':'Estado actualizado')}});
     $('adminOrders').querySelectorAll('[data-send]').forEach(btn=>btn.onclick=()=>sendOrderToDriver(btn.dataset.send));
+    $('adminOrders').querySelectorAll('[data-whatsapp]').forEach(btn=>btn.onclick=()=>sendInvoiceWhatsApp(btn.dataset.whatsapp));
+  }
+  async function sendInvoiceWhatsApp(orderId){
+    const win=window.open('about:blank','_blank');
+    const {data:o,error}=await db.from('orders').select('id,order_number,total,delivery_note,address:customer_addresses(phone,recipient_name)').eq('id',orderId).single();
+    if(error||!o){if(win)win.close();toast('No se pudo preparar la factura');return}
+    const {data:items}=await db.from('order_items').select('product_name,quantity,unit_price,line_total').eq('order_id',orderId);
+    const phone=String(o.address?.phone||'').replace(/\\D/g,'');
+    if(!phone){if(win)win.close();toast('Este pedido no tiene teléfono de WhatsApp registrado');return}
+    const lines=(items||[]).map(x=>'• '+x.product_name+' x'+x.quantity+' — '+money(x.line_total)).join('\\n');
+    const msg='🛒 Águilas Cibaeñas — Factura de tu pedido #'+o.order_number+'\\n'+(o.address?.recipient_name||'Cliente')+'\\n\\n'+lines+'\\n\\nTOTAL: '+money(o.total)+'\\n'+(o.delivery_note||'')+'\\n\\n¡Gracias por tu compra!';
+    const url='https://wa.me/'+(phone.startsWith('1')?phone:'1'+phone)+'?text='+encodeURIComponent(msg);
+    if(win)win.location.href=url;else window.location.href=url;
   }
   async function loadDriverOrders(){
     const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,delivery_note').eq('assigned_driver_id',user.id).in('status',['assigned','on_the_way']).order('placed_at',{ascending:false});
