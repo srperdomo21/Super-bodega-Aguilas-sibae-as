@@ -555,24 +555,33 @@
     $('driverOrders').innerHTML=orders.map(o=>{
       const hasPin=o.address?.latitude!=null&&o.address?.longitude!=null;
       const destination=hasPin?Number(o.address.latitude)+','+Number(o.address.longitude):'';
-      return '<article class="order-card driver-order"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'Entrega a domicilio':'Recoger')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Destino:</b> '+escapeHTML([o.address?.address_line,o.address?.sector].filter(Boolean).join(', ')||'Dirección no disponible')+'<br><span class="muted">'+escapeHTML(o.address?.recipient_name||'')+' · '+escapeHTML(o.address?.phone||'Sin teléfono')+'</span></div><div class="driver-actions"><button class="primary" data-start-route="'+o.id+'" data-destination="'+destination+'" '+(!hasPin?'disabled':'')+'>🏍️ '+(o.status==='on_the_way'?'Continuar recorrido':'Iniciar recorrido')+'</button><button class="soft" data-gps-stop="'+o.id+'">Detener GPS</button><select data-driver-status="'+o.id+'"><option value="assigned">Pedido asignado</option><option value="on_the_way">En camino</option><option value="delivered">Confirmar entrega</option></select></div>'+(hasPin?'<div id="driver-map-'+o.id+'" class="map-frame"></div>':'<p class="muted">Este pedido no tiene pin GPS. Contacta al cliente para confirmar la dirección.</p>')+'<p class="muted" id="driver-gps-status-'+o.id+'">'+(o.status==='on_the_way'?'Entrega en camino. Pulsa Continuar recorrido para abrir la navegación.':'Listo para iniciar. Pulsa Iniciar recorrido para abrir Google Maps y compartir GPS.')+'</p></article>';
+      const addressText=[o.address?.address_line,o.address?.sector].filter(Boolean).join(', ');
+      return '<article class="order-card driver-order"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'Entrega a domicilio':'Recoger')+'</div></div><b>'+money(o.total)+'</b></div><div class="notice"><b>Destino:</b> '+escapeHTML(addressText||'Dirección no disponible')+'<br><span class="muted">'+escapeHTML(o.address?.recipient_name||'')+' · '+escapeHTML(o.address?.phone||'Sin teléfono')+'</span></div><div class="driver-actions"><button type="button" class="primary" data-start-route="'+o.id+'" data-destination="'+destination+'" data-address="'+escapeHTML(addressText)+'">🏍️ '+(o.status==='on_the_way'?'Continuar recorrido':'Iniciar recorrido')+'</button><button class="soft" data-gps-stop="'+o.id+'">Detener GPS</button><select data-driver-status="'+o.id+'"><option value="assigned">Pedido asignado</option><option value="on_the_way">En camino</option><option value="delivered">Confirmar entrega</option></select></div>'+(hasPin?'<div id="driver-map-'+o.id+'" class="map-frame"></div>':'<p class="muted">No hay pin GPS guardado. Se usará la dirección escrita para abrir Google Maps.</p>')+'<p class="muted" id="driver-gps-status-'+o.id+'">'+(o.status==='on_the_way'?'Entrega en camino. Pulsa Continuar recorrido para abrir la navegación.':'Listo para iniciar. Pulsa Iniciar recorrido para abrir Google Maps y compartir GPS.')+'</p></article>';
     }).join('')||'<div class="panel"><b>No tienes entregas activas.</b><p class="muted">Cuando la administración te asigne un pedido, aparecerá aquí.</p></div>';
     $('driverOrders').querySelectorAll('[data-driver-status]').forEach(sel=>{const o=orders.find(x=>x.id===sel.dataset.driverStatus);sel.value=o.status;sel.onchange=async()=>{const next=sel.value;const {error}=await db.from('orders').update({status:next}).eq('id',o.id);if(error){toast('No se pudo actualizar: '+error.message);sel.value=o.status;return}if(next==='delivered'){stopDriverGPS();toast('Entrega marcada como completada')}await loadDriverOrders()}});
-    $('driverOrders').querySelectorAll('[data-start-route]').forEach(btn=>btn.onclick=()=>startDriverRoute(btn.dataset.startRoute,btn.dataset.destination));
+    $('driverOrders').querySelectorAll('[data-start-route]').forEach(btn=>btn.onclick=()=>startDriverRoute(btn.dataset.startRoute,btn.dataset.destination,btn.dataset.address));
     $('driverOrders').querySelectorAll('[data-gps-stop]').forEach(btn=>btn.onclick=stopDriverGPS);
     orders.forEach(o=>{const id='driver-map-'+o.id;if(!liveMaps[id]&&o.address?.latitude!=null&&o.address?.longitude!=null){const map=makeMap(id);if(map){const item={map,marker:null,destinationMarker:null};const p=[Number(o.address.latitude),Number(o.address.longitude)];item.destinationMarker=L.marker(p).addTo(map).bindPopup('Destino: '+escapeHTML(o.address?.recipient_name||'Cliente'));map.fitBounds([[STORE_BASE.lat,STORE_BASE.lng],p],{padding:[25,25],maxZoom:16});liveMaps[id]=item}}});
   }
-  async function startDriverRoute(orderId,destination){
-    if(!destination){toast('Este pedido no tiene una ubicación GPS exacta.');return}
-    const parts=destination.split(',').map(Number);
-    if(parts.length!==2||!parts.every(Number.isFinite)){toast('La ubicación de destino no es válida.');return}
-    const navUrl='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(parts[0]+','+parts[1])+'&travelmode=driving&dir_action=navigate';
+  async function startDriverRoute(orderId,destination,addressText=''){
+    let destinationValue='';
+    if(destination){
+      const parts=destination.split(',').map(Number);
+      if(parts.length!==2||!parts.every(Number.isFinite)){toast('La ubicación GPS no es válida.');return}
+      destinationValue=parts[0]+','+parts[1];
+    }else if(addressText.trim()){
+      destinationValue=addressText.trim()+', República Dominicana';
+    }else{
+      toast('Este pedido no tiene coordenadas ni dirección de entrega. Contacta al administrador.');
+      return;
+    }
+    const navUrl='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(destinationValue)+'&travelmode=driving&dir_action=navigate';
     const navWindow=window.open(navUrl,'_blank');
     if(!navWindow)window.location.href=navUrl;
     const {error}=await db.from('orders').update({status:'on_the_way'}).eq('id',orderId).eq('assigned_driver_id',user.id);
     if(error){toast('No se pudo iniciar el recorrido: '+error.message);return}
     startDriverGPS(orderId);
-    const status=$('driver-gps-status-'+orderId);if(status)status.textContent='🏍️ Recorrido iniciado. Google Maps está guiando al destino y tu GPS comparte la ubicación con el cliente.';
+    const status=$('driver-gps-status-'+orderId);if(status)status.textContent='🏍️ Recorrido iniciado. Google Maps abrió '+(destination?'el pin exacto.':'la dirección escrita; verifica que el destino sea correcto.')+' Comparte tu GPS con el cliente mientras la app esté activa.';
     toast('Recorrido iniciado. Sigue las indicaciones de Google Maps.');
   }
   function startDriverGPS(orderId){
