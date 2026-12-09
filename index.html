@@ -180,7 +180,7 @@
   <div id="checkoutFields" class="hidden">
     <h3>Datos del pedido</h3>
     <div class="field"><label>Entrega</label><select id="fulfillment"><option value="delivery">A domicilio</option><option value="pickup">Recoger en tienda</option></select></div>
-    <div class="field" id="addressField"><label>Dirección completa</label><input id="addressLine" placeholder="Calle, número, sector"></div>
+    <div class="field" id="addressField"><label>Dirección completa</label><input id="addressLine" placeholder="Calle, número, sector"><button type="button" class="soft" id="captureCustomerLocation" style="width:100%;margin-top:8px">📍 Usar mi ubicación exacta</button><p class="muted" id="customerLocationStatus">Comparte tu ubicación para facilitar la entrega.</p></div>
     <div class="field" id="sectorField"><label>Sector / barrio</label><input id="sector" placeholder="Sector"></div>
     <div class="field"><label>Teléfono de contacto</label><input id="phone" type="tel" placeholder="809..."></div>
     <div class="field"><label>Método de pago</label><select id="paymentMethod"><option value="cash">Efectivo al recibir</option><option value="bank_transfer">Transferencia bancaria</option></select></div><div id="changeFields" class="panel"><label style="display:flex;gap:8px;align-items:center"><input id="needsChange" type="checkbox" style="width:auto"> Necesito devuelta (cambio)</label><div class="field" id="changeAmountField" style="display:none"><label>¿Con cuánto vas a pagar? (RD$)</label><input id="changeFor" type="number" min="0" step="0.01" placeholder="Ej. 2000"></div></div>
@@ -198,7 +198,7 @@
   const SUPABASE_KEY = 'sb_publishable_L86bkjf8SNWYEPtVeQfYdg_wOoSLRwE';
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let user = null, profile = null, categories = [], products = [], cart = [];
-  let selectedCategory = 'all', signupMode = false, storeSettings = null, drivers = [];\n  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={};\n  const STORE_BASE={lat:19.22832,lng:-70.33196,name:'Bomba de Cenoví'};
+  let selectedCategory = 'all', signupMode = false, storeSettings = null, drivers = [];\n  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={}, customerCoordinates=null;\n  const STORE_BASE={lat:19.22832,lng:-70.33196,name:'Bomba de Cenoví'};
   const $ = id => document.getElementById(id);
   const money = n => 'RD$ ' + Number(n || 0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2});
   const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -269,6 +269,12 @@
   }
   $('paymentMethod').addEventListener('change',()=>{show('changeFields',$('paymentMethod').value==='cash');if($('paymentMethod').value!=='cash')$('needsChange').checked=false});
   $('needsChange').addEventListener('change',()=>{$('changeAmountField').style.display=$('needsChange').checked?'block':'none'});
+  async function captureCustomerLocation(){
+    if(!navigator.geolocation){toast('Este navegador no permite obtener ubicación');return}
+    if(!window.isSecureContext){toast('La ubicación requiere abrir la tienda mediante HTTPS');return}
+    const status=$('customerLocationStatus');if(status)status.textContent='Solicitando ubicación…';
+    navigator.geolocation.getCurrentPosition(pos=>{customerCoordinates={latitude:pos.coords.latitude,longitude:pos.coords.longitude};if(status)status.textContent='Ubicación guardada · precisión aproximada '+Math.round(pos.coords.accuracy)+' m';toast('Ubicación de entrega agregada')},err=>{customerCoordinates=null;if(status)status.textContent='No se obtuvo ubicación: '+err.message+'. Puedes continuar con la dirección escrita.';toast('No se pudo obtener ubicación')},{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+  }
   async function placeOrder(){
     if(!user){show('cartModal',false);openAuth();toast('Inicia sesión para pedir');return}
     if(!cart.length){toast('El carrito está vacío');return}
@@ -279,7 +285,7 @@
     if(fulfillment==='delivery'){
       const line=$('addressLine').value.trim(),sector=$('sector').value.trim(),phone=$('phone').value.trim();
       if(!line||!phone){toast('Completa dirección y teléfono');return}
-      const {data:addr,error:ae}=await db.from('customer_addresses').insert({customer_id:user.id,label:'Entrega',recipient_name:profile?.full_name||user.email,phone,address_line:line,sector,city:'San Francisco de Macorís',is_default:true}).select('id').single();
+      const {data:addr,error:ae}=await db.from('customer_addresses').insert({customer_id:user.id,label:'Entrega',recipient_name:profile?.full_name||user.email,phone,address_line:line,sector,city:'San Francisco de Macorís',latitude:customerCoordinates?.latitude??null,longitude:customerCoordinates?.longitude??null,is_default:true}).select('id').single();
       if(ae){toast('No se pudo guardar la dirección: '+ae.message);return}addressId=addr.id;
     }
     const items=cart.map(x=>({product_id:x.id,quantity:x.qty}));
@@ -287,7 +293,7 @@
     const {data:orderId,error}=await db.rpc('checkout_order',{p_items:items,p_fulfillment:fulfillment,p_address_id:addressId,p_payment_method:method,p_customer_note:$('orderNote').value.trim(),p_delivery_note:needsChange?'NECESITA DEvUELTA: Sí. Pagará con RD$ '+changeFor.toFixed(2)+'. Devuelta estimada: RD$ '+Math.max(0,changeFor-Number(document.getElementById('cartGrandTotal').textContent.replace(/[^0-9.]/g,''))).toFixed(2):'Necesita devuelta: No.'});
     $('placeOrder').disabled=false;$('placeOrder').textContent='Confirmar pedido';
     if(error){toast('No se pudo completar: '+error.message);return}
-    cart=[];renderCart();$('needsChange').checked=false;$('changeFor').value='';$('changeAmountField').style.display='none';show('cartModal',false);show('checkoutFields',false);$('continueCheckout').classList.remove('hidden');
+    cart=[];customerCoordinates=null;if($('customerLocationStatus'))$('customerLocationStatus').textContent='Comparte tu ubicación para facilitar la entrega.';renderCart();$('needsChange').checked=false;$('changeFor').value='';$('changeAmountField').style.display='none';show('cartModal',false);show('checkoutFields',false);$('continueCheckout').classList.remove('hidden');
     toast('Pedido #'+String(orderId).slice(0,8)+' recibido');await loadStore();await loadCustomerOrders();
   }
   async function loadCustomerOrders(){
@@ -360,12 +366,12 @@
     if(win)win.location.href=url;else window.location.href=url;
   }
   async function loadDriverOrders(){
-    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,delivery_note').eq('assigned_driver_id',user.id).in('status',['assigned','on_the_way']).order('placed_at',{ascending:false});
-    $('driverOrders').innerHTML=error?'No se pudieron cargar las entregas.':(data||[]).map(o=>'<article class="order-card"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger')+'</div><div class="muted">'+escapeHTML(o.delivery_note||'')+'</div></div><b>'+money(o.total)+'</b></div><div class="row" style="margin-top:12px"><select data-driver-status="'+o.id+'"><option value="assigned">Pedido asignado</option><option value="on_the_way">Iniciar entrega</option><option value="delivered">Entregado</option></select><button class="primary" data-gps-start="'+o.id+'">Compartir GPS</button><button class="soft" data-gps-stop="'+o.id+'">Detener GPS</button></div><div id="driver-map-'+o.id+'" class="map-frame"></div><p class="muted" id="driver-gps-status-'+o.id+'">GPS detenido. Pulsa Compartir GPS para iniciar.</p></article>').join('')||'<p class="muted">No tienes entregas asignadas.</p>';
+    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,delivery_note,address:customer_addresses(latitude,longitude,address_line,sector,recipient_name,phone)').eq('assigned_driver_id',user.id).in('status',['assigned','on_the_way']).order('placed_at',{ascending:false});
+    $('driverOrders').innerHTML=error?'No se pudieron cargar las entregas.':(data||[]).map(o=>'<article class="order-card"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger')+'</div><div class="muted">'+escapeHTML(o.delivery_note||'')+'</div></div><b>'+money(o.total)+'</b></div><div class="row" style="margin-top:12px"><select data-driver-status="'+o.id+'"><option value="assigned">Pedido asignado</option><option value="on_the_way">Iniciar entrega</option><option value="delivered">Entregado</option></select><button class="primary" data-gps-start="'+o.id+'">Compartir GPS</button><button class="soft" data-gps-stop="'+o.id+'">Detener GPS</button></div><div class="notice"><b>Destino:</b> '+escapeHTML([o.address?.address_line,o.address?.sector].filter(Boolean).join(', ')||'Dirección no disponible')+'</div>'+(o.address?.latitude&&o.address?.longitude?'<a class="soft" style="display:block;text-align:center;text-decoration:none;margin:8px 0" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination='+o.address.latitude+','+o.address.longitude+'&travelmode=driving">Abrir ruta al cliente en Google Maps</a>':'<p class="muted">Este pedido no tiene pin GPS. Confirma la dirección con el cliente.</p>')+'<div id="driver-map-'+o.id+'" class="map-frame"></div><p class="muted" id="driver-gps-status-'+o.id+'">GPS detenido. Pulsa Compartir GPS para iniciar.</p></article>').join('')||'<p class="muted">No tienes entregas asignadas.</p>';
     $('driverOrders').querySelectorAll('[data-driver-status]').forEach(sel=>{const o=data.find(x=>x.id===sel.dataset.driverStatus);sel.value=o.status;sel.onchange=async()=>{const {error}=await db.from('orders').update({status:sel.value}).eq('id',o.id);toast(error?'No se pudo actualizar la entrega':'Estado de entrega actualizado');if(!error)loadDriverOrders()}});
     $('driverOrders').querySelectorAll('[data-gps-start]').forEach(b=>b.onclick=()=>startDriverGPS(b.dataset.gpsStart));
     $('driverOrders').querySelectorAll('[data-gps-stop]').forEach(b=>b.onclick=stopDriverGPS);
-    (data||[]).forEach(o=>{const id='driver-map-'+o.id;if(!liveMaps[id]){const map=makeMap(id);if(map)liveMaps[id]={map,marker:null}}});
+    (data||[]).forEach(o=>{const id='driver-map-'+o.id;if(!liveMaps[id]){const map=makeMap(id);if(map){const item={map,marker:null,destinationMarker:null};if(o.address?.latitude!=null&&o.address?.longitude!=null){const p=[Number(o.address.latitude),Number(o.address.longitude)];item.destinationMarker=L.marker(p).addTo(map).bindPopup('Destino: '+escapeHTML(o.address?.recipient_name||'Cliente'));map.fitBounds([[STORE_BASE.lat,STORE_BASE.lng],p],{padding:[25,25],maxZoom:16})}liveMaps[id]=item}}});
   }
   function startDriverGPS(orderId){
     if(!navigator.geolocation){toast('Este navegador no permite GPS');return}
@@ -435,6 +441,7 @@
   $('closeCart').onclick=()=>show('cartModal',false);
   $('continueCheckout').onclick=()=>{if(!cart.length){toast('Añade productos primero');return}if(!user){show('cartModal',false);openAuth();toast('Inicia sesión para continuar');return}show('checkoutFields');$('continueCheckout').classList.add('hidden')};
   $('fulfillment').onchange=()=>{const d=$('fulfillment').value==='delivery';show('addressField',d);show('sectorField',d)};
+  $('captureCustomerLocation').onclick=captureCustomerLocation;
   $('placeOrder').onclick=placeOrder;$('saveProduct').onclick=saveProduct;$('saveSettings').onclick=saveSettings;$('createDriverBtn').onclick=createDriver;
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.adminTab').forEach(x=>show(x.id,x.id===b.dataset.tab));if(b.dataset.tab==='driversAdmin')loadDrivers();if(b.dataset.tab==='ordersAdmin')loadAdminOrders();});
   db.auth.onAuthStateChange(()=>setTimeout(loadProfile,0));\n  window.addEventListener('pagehide',stopDriverGPS);
