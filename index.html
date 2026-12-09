@@ -384,7 +384,7 @@
       if(error){if(status)status.textContent='No se pudo compartir GPS: '+error.message;return}
       if(status)status.textContent='Ubicación compartida · precisión aproximada '+Math.round(pos.coords.accuracy)+' m · '+new Date().toLocaleTimeString('es-DO');
       const mapId='driver-map-'+orderId,item=liveMaps[mapId];
-      if(item){const p=[payload.latitude,payload.longitude];if(!item.marker)item.marker=L.marker(p).addTo(item.map).bindPopup('Tu ubicación');else item.marker.setLatLng(p);item.map.fitBounds([[STORE_BASE.lat,STORE_BASE.lng],p],{padding:[25,25],maxZoom:16})}
+      if(item){const p=[payload.latitude,payload.longitude];if(!item.marker)item.marker=L.marker(p).addTo(item.map).bindPopup('Tu ubicación');else item.marker.setLatLng(p);const bounds=[[STORE_BASE.lat,STORE_BASE.lng],p];if(item.destinationMarker)bounds.push(item.destinationMarker.getLatLng());item.map.fitBounds(bounds,{padding:[25,25],maxZoom:16})}
     },err=>{if(status)status.textContent='Error GPS: '+err.message;toast('No se pudo obtener tu ubicación')},{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
     toast('Compartiendo ubicación mientras la aplicación esté activa');
   }
