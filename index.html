@@ -198,7 +198,8 @@
   const SUPABASE_KEY = 'sb_publishable_L86bkjf8SNWYEPtVeQfYdg_wOoSLRwE';
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let user = null, profile = null, categories = [], products = [], cart = [];
-  let selectedCategory = 'all', signupMode = false, storeSettings = null, drivers = [];\n  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={}, customerCoordinates=null;\n  const STORE_BASE={lat:19.22832,lng:-70.33196,name:'Bomba de Cenoví'};
+  let selectedCategory = 'all', signupMode = false, storeSettings = null, drivers = [];
+  let gpsWatchId=null, gpsOrderId=null, liveChannel=null, liveMaps={}, customerCoordinates=null;\n  const STORE_BASE={lat:19.22832,lng:-70.33196,name:'Bomba de Cenoví'};
   const $ = id => document.getElementById(id);
   const money = n => 'RD$ ' + Number(n || 0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2});
   const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -420,7 +421,8 @@
   $('welcomeLogin').onclick=()=>{signupMode=false;$('authTitle').textContent='Iniciar sesión';$('authSubmit').textContent='Entrar';$('toggleAuth').textContent='Crear cuenta';$('authName').parentElement.classList.add('hidden');openAuth()};
   $('welcomeSignup').onclick=()=>{signupMode=true;$('authTitle').textContent='Crear cuenta';$('authSubmit').textContent='Registrarme';$('toggleAuth').textContent='Ya tengo cuenta';$('authName').parentElement.classList.remove('hidden');openAuth()};
   $('accountBtn').onclick=()=>user? (show('myOrders'),$('myOrders').scrollIntoView({behavior:'smooth'})):openAuth();
-  $('refreshDriversBtn').onclick=loadDrivers;\n  if($('refreshMyOrders'))$('refreshMyOrders').onclick=loadCustomerOrders;
+  $('refreshDriversBtn').onclick=loadDrivers;
+  if($('refreshMyOrders'))$('refreshMyOrders').onclick=loadCustomerOrders;
   $('logoutBtn').onclick=async()=>{
     if(!user)return;
     $('logoutBtn').disabled=true;$('logoutBtn').textContent='Saliendo...';
@@ -444,7 +446,8 @@
   $('captureCustomerLocation').onclick=captureCustomerLocation;
   $('placeOrder').onclick=placeOrder;$('saveProduct').onclick=saveProduct;$('saveSettings').onclick=saveSettings;$('createDriverBtn').onclick=createDriver;
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.adminTab').forEach(x=>show(x.id,x.id===b.dataset.tab));if(b.dataset.tab==='driversAdmin')loadDrivers();if(b.dataset.tab==='ordersAdmin')loadAdminOrders();});
-  db.auth.onAuthStateChange(()=>setTimeout(loadProfile,0));\n  window.addEventListener('pagehide',stopDriverGPS);
+  db.auth.onAuthStateChange(()=>setTimeout(loadProfile,0));
+  window.addEventListener('pagehide',stopDriverGPS);
   loadStore().then(loadProfile);
 })();
 </script>
