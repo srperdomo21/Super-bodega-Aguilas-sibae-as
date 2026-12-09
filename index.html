@@ -373,36 +373,64 @@
     (data||[]).filter(o=>o.status==='on_the_way'&&o.fulfillment==='delivery').forEach(o=>watchCustomerLocation(o.id,o.address));
   }
   function makeMap(id,lat=STORE_BASE.lat,lng=STORE_BASE.lng,showStore=true){
-    if(!window.L)return null;
+    if(!window.L){const el=$(id);if(el)el.innerHTML='<div class="notice">No se pudo cargar la librería del mapa. Recarga la aplicación.</div>';return null}
     const el=$(id);if(!el)return null;
     if(liveMaps[id]){if(liveMaps[id].channel)db.removeChannel(liveMaps[id].channel);liveMaps[id].map.remove();delete liveMaps[id]}
-    const map=L.map(id,{scrollWheelZoom:false}).setView([lat,lng],14);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'}).addTo(map);
+    const map=L.map(id,{scrollWheelZoom:false,preferCanvas:true}).setView([lat,lng],14);
+    const street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+    const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
+    street.addTo(map);
+    L.control.layers({'Mapa de calles':street,'Satélite':satellite},null,{collapsed:true}).addTo(map);
     if(showStore)L.marker([STORE_BASE.lat,STORE_BASE.lng]).addTo(map).bindPopup('Punto de salida: '+STORE_BASE.name);
+    setTimeout(()=>map.invalidateSize(true),250);
     return map;
   }
   function watchCustomerLocation(orderId,address){
     const mapId='customer-map-'+orderId;if(liveMaps[mapId])return;
     const hasDest=address?.latitude!=null&&address?.longitude!=null;
     const dest=hasDest?[Number(address.latitude),Number(address.longitude)]:null;
-    const map=makeMap(mapId,dest?.[0]??STORE_BASE.lat,dest?.[1]??STORE_BASE.lng,false);if(!map)return;
-    const marker=null;
-    const destinationMarker=dest?L.marker(dest).addTo(map).bindPopup('Tu dirección de entrega'):null;
-    liveMaps[mapId]={map,marker,destinationMarker,hasCentered:false};
-    if(dest)map.fitBounds([[STORE_BASE.lat,STORE_BASE.lng],dest],{padding:[25,25],maxZoom:16});
-    db.from('driver_locations').select('latitude,longitude,updated_at').eq('order_id',orderId).maybeSingle().then(({data,error})=>{if(data)updateCustomerMarker(mapId,data);else if(error&&$('customer-map-status-'+orderId))$('customer-map-status-'+orderId).textContent='No se pudo consultar la ubicación del repartidor.'});
-    const channel=db.channel('customer-gps-'+orderId).on('postgres_changes',{event:'*',schema:'public',table:'driver_locations',filter:'order_id=eq.'+orderId},payload=>{if(payload.new)updateCustomerMarker(mapId,payload.new)}).subscribe();
+    const map=makeMap(mapId,dest?.[0]??STORE_BASE.lat,dest?.[1]??STORE_BASE.lng,true);if(!map)return;
+    const destinationMarker=dest?L.marker(dest).addTo(map).bindPopup('Destino de entrega'):null;
+    const storeMarker=L.marker([STORE_BASE.lat,STORE_BASE.lng]).addTo(map).bindPopup('Supermercado Águilas Cibaeñas');
+    liveMaps[mapId]={map,marker:null,destinationMarker,storeMarker,routeLine:null,hasCentered:false,lastRouteKey:null,channel:null};
+    if(dest)map.fitBounds([[STORE_BASE.lat,STORE_BASE.lng],dest],{padding:[28,28],maxZoom:16});
+    requestAnimationFrame(()=>map.invalidateSize(true));
+    db.from('driver_locations').select('latitude,longitude,updated_at').eq('order_id',orderId).maybeSingle().then(({data,error})=>{
+      if(data)updateCustomerMarker(mapId,data);
+      else if(error&&$('customer-map-status-'+orderId))$('customer-map-status-'+orderId).textContent='El mapa está listo, pero no se pudo leer el GPS: '+error.message;
+    });
+    const channel=db.channel('customer-gps-'+orderId).on('postgres_changes',{event:'*',schema:'public',table:'driver_locations',filter:'order_id=eq.'+orderId},payload=>{if(payload.new)updateCustomerMarker(mapId,payload.new)}).subscribe(status=>{
+      if(status==='CHANNEL_ERROR'&&$('customer-map-status-'+orderId))$('customer-map-status-'+orderId).textContent='Mapa visible. No se pudo conectar al seguimiento en vivo; revisa permisos de ubicación.';
+    });
     liveMaps[mapId].channel=channel;
+  }
+  async function drawCustomerRoute(mapId,from,to){
+    const item=liveMaps[mapId];if(!item||!to)return;
+    const key=from.map(n=>Number(n).toFixed(4)).join(',')+'>'+to.map(n=>Number(n).toFixed(4)).join(',');
+    if(item.lastRouteKey===key)return;item.lastRouteKey=key;
+    if(item.routeLine)item.map.removeLayer(item.routeLine);
+    item.routeLine=L.polyline([from,to],{color:'#f59e0b',weight:5,opacity:.9,dashArray:'9 8'}).addTo(item.map);
+    try{
+      const url='https://router.project-osrm.org/route/v1/driving/'+from[1]+','+from[0]+';'+to[1]+','+to[0]+'?overview=full&geometries=geojson';
+      const response=await fetch(url);if(!response.ok)throw new Error('Servicio de rutas no disponible');
+      const result=await response.json();const coords=result.routes?.[0]?.geometry?.coordinates;
+      if(coords?.length){const points=coords.map(p=>[p[1],p[0]]);item.routeLine.setLatLngs(points).setStyle({color:'#f59e0b',weight:6,opacity:.95,dashArray:null});}
+    }catch(e){
+      if($('customer-map-status-'+mapId.replace('customer-map-',''))) $('customer-map-status-'+mapId.replace('customer-map-','')).textContent='Ubicación en vivo. Mostrando línea directa aproximada hasta el destino.';
+    }
   }
   function updateCustomerMarker(mapId,loc){
     if(!loc||!Number.isFinite(Number(loc.latitude))||!Number.isFinite(Number(loc.longitude)))return;
     const item=liveMaps[mapId];if(!item)return;
     const pos=[Number(loc.latitude),Number(loc.longitude)];
-    if(!item.marker)item.marker=L.marker(pos).addTo(item.map).bindPopup('Repartidor en vivo');else item.marker.setLatLng(pos);
-    if(!item.hasCentered){if(item.destinationMarker)item.map.fitBounds([pos,item.destinationMarker.getLatLng()],{padding:[28,28],maxZoom:17});else item.map.setView(pos,16);item.hasCentered=true}
+    if(!item.marker)item.marker=L.marker(pos).addTo(item.map).bindPopup('📍 Repartidor en vivo');else item.marker.setLatLng(pos);
+    if(item.destinationMarker)drawCustomerRoute(mapId,pos,item.destinationMarker.getLatLng());
+    if(!item.hasCentered){
+      const bounds=[pos];if(item.destinationMarker)bounds.push(item.destinationMarker.getLatLng());item.map.fitBounds(bounds,{padding:[30,30],maxZoom:16});item.hasCentered=true;
+    }
     const statusId=mapId.replace('customer-map-','customer-map-status-');
     const updated=new Date(loc.updated_at||Date.now());
-    if($(statusId))$(statusId).textContent='Ubicación recibida · '+updated.toLocaleTimeString('es-DO')+(Date.now()-updated.getTime()>60000?' · señal antigua':'');
+    if($(statusId))$(statusId).textContent='🚚 Repartidor localizado · última señal '+updated.toLocaleTimeString('es-DO')+(Date.now()-updated.getTime()>60000?' · señal antigua':'');
   }
   async function loadDrivers(){
     const {data,error}=await db.functions.invoke('list-drivers',{body:{}});
