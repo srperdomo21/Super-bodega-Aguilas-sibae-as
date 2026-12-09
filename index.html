@@ -47,7 +47,7 @@
     .cartbar button{width:min(100%,700px);display:flex;justify-content:space-between;align-items:center}
     .modal{position:fixed;inset:0;background:#0009;z-index:30;display:flex;align-items:flex-end;justify-content:center}.sheet{background:#fff;border-radius:22px 22px 0 0;width:min(100%,650px);max-height:88vh;overflow:auto;padding:20px}
     .itemline{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
-    .tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button{background:#f5f5f5}.tabs button.active{background:var(--yellow)}
+    .admin-layout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;margin-top:16px}.admin-menu{display:flex;flex-direction:column;gap:8px;align-self:start;position:sticky;top:78px}.admin-menu button{text-align:left;background:#f5f5f5}.admin-menu button.active{background:var(--yellow)}.admin-content{min-width:0}@media(max-width:650px){.admin-layout{grid-template-columns:1fr}.admin-menu{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.admin-menu button{font-size:12px;padding:10px 8px;text-align:center}}
     .notice{padding:12px;border-radius:12px;background:#fef9c3;font-size:13px;margin:10px 0}
     footer{text-align:center;color:var(--muted);font-size:12px;padding:30px 0}
     @media(min-width:650px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.photo{height:170px}.modal{align-items:center}.sheet{border-radius:22px}}
@@ -95,8 +95,7 @@
 
   <section id="adminView" class="panel hidden">
     <div class="row"><h2>Administración</h2><span class="muted">Gestión de tienda</span></div>
-    <div class="tabs"><button class="active" data-tab="addProduct">Agregar producto</button><button data-tab="ordersAdmin">Pedidos</button><button data-tab="driversAdmin">Repartidores</button><button data-tab="settingsAdmin">Tienda</button></div>
-    <div id="addProduct" class="adminTab">
+    <div class="admin-layout"><nav class="admin-menu" aria-label="Menú de administración"><button class="active" data-tab="addProduct">＋ Productos</button><button data-tab="ordersAdmin">📦 Pedidos</button><button data-tab="driversAdmin">🚚 Repartidores</button><button data-tab="settingsAdmin">⚙️ Tienda</button></nav><div class="admin-content"><div id="addProduct" class="adminTab">
       <div class="field"><label>Nombre del producto</label><input id="pName" placeholder="Ej. Arroz selecto"></div>
       <div class="field"><label>Descripción</label><textarea id="pDesc" rows="2"></textarea></div>
       <div class="field"><label>Categoría</label><select id="pCategory"></select></div>
@@ -113,6 +112,7 @@
       <div class="field"><label>Correo electrónico</label><input id="driverEmail" type="email" autocomplete="email" placeholder="repartidor@correo.com"></div>
       <div class="field"><label>Teléfono</label><input id="driverPhone" type="tel" autocomplete="tel" placeholder="809-000-0000"></div>
       <button class="primary" id="createDriverBtn">Crear repartidor y enviar invitación</button>
+      <div class="row" style="margin-top:20px"><h3>Repartidores registrados</h3><button class="soft" id="refreshDriversBtn">Actualizar</button></div><div id="driversList" class="panel">Cargando repartidores...</div>
       <p id="driverMessage" class="muted" aria-live="polite"></p>
     </div>
     <div id="settingsAdmin" class="adminTab hidden">
@@ -120,7 +120,7 @@
       <div class="field"><label>Costo de entrega (RD$)</label><input id="deliveryFee" type="number" min="0" step="0.01"></div>
       <div class="field"><label>Pedido mínimo (RD$)</label><input id="minimumOrder" type="number" min="0" step="0.01"></div>
       <button class="primary" id="saveSettings">Guardar configuración</button>
-    </div>
+    </div></div></div>
   </section>
   <section id="myOrders" class="panel hidden"><h2>Mis pedidos</h2><div id="customerOrders"></div></section>
   <section id="driverView" class="panel hidden"><div class="row"><h2>Panel de repartidor</h2><span class="muted">Entregas asignadas</span></div><div id="driverOrders"></div></section>
@@ -152,7 +152,7 @@
   const SUPABASE_KEY = 'sb_publishable_L86bkjf8SNWYEPtVeQfYdg_wOoSLRwE';
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let user = null, profile = null, categories = [], products = [], cart = [];
-  let selectedCategory = 'all', signupMode = false, storeSettings = null;
+  let selectedCategory = 'all', signupMode = false, storeSettings = null, drivers = [];
   const $ = id => document.getElementById(id);
   const money = n => 'RD$ ' + Number(n || 0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2});
   const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -244,10 +244,27 @@
     const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment').eq('customer_id',user.id).order('placed_at',{ascending:false}).limit(20);
     $('customerOrders').innerHTML=error?'No se pudieron cargar tus pedidos.':(data||[]).map(o=>`<div class="itemline"><div><b>Pedido #${o.order_number}</b><div class="muted">${new Date(o.placed_at).toLocaleString('es-DO')} · ${o.fulfillment==='delivery'?'A domicilio':'Recoger'}</div></div><div style="text-align:right"><b>${money(o.total)}</b><div class="muted">${escapeHTML(o.status)}</div></div></div>`).join('')||'<p class="muted">Todavía no tienes pedidos.</p>';
   }
+  async function loadDrivers(){
+    const {data,error}=await db.from('profiles').select('id,full_name,phone').eq('role','driver').order('full_name');
+    if(error){$('driversList').textContent='No se pudieron cargar los repartidores: '+error.message;return}
+    drivers=data||[];
+    $('driversList').innerHTML=drivers.length?drivers.map(d=>'<div class="itemline"><div><b>'+escapeHTML(d.full_name||'Sin nombre')+'</b><div class="muted">'+escapeHTML(d.phone||'Sin teléfono')+'</div></div><span class="muted">Registrado</span></div>').join(''):'<p class="muted">Todavía no hay repartidores registrados.</p>';
+  }
+  async function sendOrderToDriver(orderId){
+    const sel=$('adminOrders').querySelector('[data-assign="'+orderId+'"]');
+    const driver=drivers.find(d=>d.id===sel?.value);
+    if(!driver){toast('Selecciona un repartidor');return}
+    const {error}=await db.from('orders').update({assigned_driver_id:driver.id,status:'assigned'}).eq('id',orderId);
+    if(error){toast('No se pudo enviar: '+error.message);return}
+    toast('Pedido enviado a '+driver.full_name);
+    await loadAdminOrders();
+  }
   async function loadAdminOrders(){
-    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,customer_id').order('placed_at',{ascending:false}).limit(50);
-    $('adminOrders').innerHTML=error?'Error cargando pedidos.':(data||[]).map(o=>`<div class="itemline"><div><b>Pedido #${o.order_number}</b><div class="muted">${new Date(o.placed_at).toLocaleString('es-DO')}</div></div><div><b>${money(o.total)}</b><select data-status="${o.id}"><option value="pending">Pendiente</option><option value="confirmed">Confirmado</option><option value="preparing">Preparando</option><option value="ready">Listo</option><option value="cancelled">Cancelado</option></select></div></div>`).join('')||'<p>No hay pedidos todavía.</p>';
-    $('adminOrders').querySelectorAll('[data-status]').forEach(s=>{const o=data.find(x=>x.id===s.dataset.status);s.value=o.status;s.onchange=async()=>{const {error}=await db.from('orders').update({status:s.value}).eq('id',o.id);toast(error?'No se pudo actualizar':'Pedido actualizado')}})
+    await loadDrivers();
+    const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,customer_id,assigned_driver_id,fulfillment').order('placed_at',{ascending:false}).limit(50);
+    $('adminOrders').innerHTML=error?'Error cargando pedidos: '+escapeHTML(error.message):(data||[]).map(o=>'<div class="panel"><div class="row"><div><b>Pedido #'+o.order_number+'</b><div class="muted">'+new Date(o.placed_at).toLocaleString('es-DO')+' · '+(o.fulfillment==='delivery'?'A domicilio':'Recoger en tienda')+'</div></div><b>'+money(o.total)+'</b></div><div class="field"><label>Estado del pedido</label><select data-status="'+o.id+'"><option value="pending">Pendiente</option><option value="confirmed">Confirmado</option><option value="preparing">Preparando</option><option value="ready">Listo</option><option value="cancelled">Cancelado</option><option value="assigned">Enviado</option><option value="on_the_way">En camino</option><option value="delivered">Entregado</option></select></div><div class="field"><label>Nombre y teléfono del repartidor</label><select data-assign="'+o.id+'"><option value="">Selecciona repartidor</option>'+drivers.map(d=>'<option value="'+d.id+'" '+(o.assigned_driver_id===d.id?'selected':'')+'>'+escapeHTML(d.full_name)+' · '+escapeHTML(d.phone||'sin teléfono')+'</option>').join('')+'</select></div><button class="primary" data-send="'+o.id+'" '+(!drivers.length?'disabled':'')+'>Enviar pedido al cliente</button></div>').join('')||'<p>No hay pedidos todavía.</p>';
+    $('adminOrders').querySelectorAll('[data-status]').forEach(s=>{const o=data.find(x=>x.id===s.dataset.status);s.value=o.status;s.onchange=async()=>{const {error}=await db.from('orders').update({status:s.value}).eq('id',o.id);toast(error?'No se pudo actualizar':'Estado actualizado')}});
+    $('adminOrders').querySelectorAll('[data-send]').forEach(btn=>btn.onclick=()=>sendOrderToDriver(btn.dataset.send));
   }
   async function loadDriverOrders(){
     const {data,error}=await db.from('orders').select('id,order_number,status,total,placed_at,fulfillment,delivery_note').eq('assigned_driver_id',user.id).in('status',['assigned','on_the_way']).order('placed_at',{ascending:false});
@@ -281,6 +298,7 @@
   $('welcomeLogin').onclick=()=>{signupMode=false;$('authTitle').textContent='Iniciar sesión';$('authSubmit').textContent='Entrar';$('toggleAuth').textContent='Crear cuenta';$('authName').parentElement.classList.add('hidden');openAuth()};
   $('welcomeSignup').onclick=()=>{signupMode=true;$('authTitle').textContent='Crear cuenta';$('authSubmit').textContent='Registrarme';$('toggleAuth').textContent='Ya tengo cuenta';$('authName').parentElement.classList.remove('hidden');openAuth()};
   $('accountBtn').onclick=()=>user? (show('myOrders'),$('myOrders').scrollIntoView({behavior:'smooth'})):openAuth();
+  $('refreshDriversBtn').onclick=loadDrivers;
   $('logoutBtn').onclick=async()=>{
     if(!user)return;
     $('logoutBtn').disabled=true;$('logoutBtn').textContent='Saliendo...';
@@ -302,7 +320,7 @@
   $('continueCheckout').onclick=()=>{if(!cart.length){toast('Añade productos primero');return}if(!user){show('cartModal',false);openAuth();toast('Inicia sesión para continuar');return}show('checkoutFields');$('continueCheckout').classList.add('hidden')};
   $('fulfillment').onchange=()=>{const d=$('fulfillment').value==='delivery';show('addressField',d);show('sectorField',d)};
   $('placeOrder').onclick=placeOrder;$('saveProduct').onclick=saveProduct;$('saveSettings').onclick=saveSettings;$('createDriverBtn').onclick=createDriver;
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.adminTab').forEach(x=>show(x.id,x.id===b.dataset.tab));});
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.adminTab').forEach(x=>show(x.id,x.id===b.dataset.tab));if(b.dataset.tab==='driversAdmin')loadDrivers();if(b.dataset.tab==='ordersAdmin')loadAdminOrders();});
   db.auth.onAuthStateChange(()=>setTimeout(loadProfile,0));
   loadStore().then(loadProfile);
 })();
