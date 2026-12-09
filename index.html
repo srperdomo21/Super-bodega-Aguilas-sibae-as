@@ -357,9 +357,9 @@
     if($(statusId))$(statusId).textContent='Última actualización: '+new Date(loc.updated_at||Date.now()).toLocaleTimeString('es-DO');
   }
   async function loadDrivers(){
-    const {data,error}=await db.from('profiles').select('id,full_name,phone').eq('role','driver').order('full_name');
-    if(error){$('driversList').textContent='No se pudieron cargar los repartidores: '+error.message;return}
-    drivers=data||[];
+    const {data,error}=await db.functions.invoke('list-drivers',{body:{}});
+    if(error||!data?.ok){$('driversList').textContent='No se pudieron cargar los repartidores: '+(data?.error||error?.message||'Error');return}
+    drivers=data.drivers||[];
     $('driversList').innerHTML=drivers.length?drivers.map(d=>'<div class="panel"><div class="row"><div><b>'+escapeHTML(d.full_name||'Sin nombre')+'</b><div class="muted">'+escapeHTML(d.email||'')+' · '+escapeHTML(d.phone||'Sin teléfono')+'</div></div><button class="soft" type="button" data-edit-driver="'+d.id+'">Editar</button></div><div id="driver-edit-'+d.id+'" class="hidden"><div class="field"><label>Nombre completo</label><input id="edit-name-'+d.id+'" value="'+escapeHTML(d.full_name||'')+'"></div><div class="field"><label>Correo electrónico</label><input id="edit-email-'+d.id+'" type="email" value="'+escapeHTML(d.email||'')+'"></div><div class="field"><label>Teléfono</label><input id="edit-phone-'+d.id+'" value="'+escapeHTML(d.phone||'')+'"></div><div class="field"><label>Nueva contraseña (déjala vacía para no cambiarla)</label><input id="edit-password-'+d.id+'" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres"></div><div class="row"><button class="primary" type="button" data-save-driver="'+d.id+'">Guardar cambios</button><button class="soft" type="button" data-cancel-driver="'+d.id+'">Cancelar</button></div></div></div>').join(''):'<p class="muted">Todavía no hay repartidores registrados.</p>';
     $('driversList').querySelectorAll('[data-edit-driver]').forEach(b=>b.onclick=()=>show('driver-edit-'+b.dataset.editDriver));
     $('driversList').querySelectorAll('[data-cancel-driver]').forEach(b=>b.onclick=()=>show('driver-edit-'+b.dataset.cancelDriver,false));
